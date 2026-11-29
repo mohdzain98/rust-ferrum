@@ -1,0 +1,67 @@
+# Install once with `make setup` (or: python/.venv/bin/pre-commit install).
+# Fast checks run on every commit; tests run on push.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  # General file hygiene
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+        exclude: ^\.vscode/            # VS Code files are JSON with comments
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=5000"]     # datasets belong in data/, which git ignores
+      - id: debug-statements       # catch leftover breakpoint() / pdb
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+
+  # Black: Python formatter (config in python/pyproject.toml)
+  - repo: https://github.com/psf/black
+    rev: 24.10.0
+    hooks:
+      - id: black
+        language_version: python3.11
+
+  # Ruff: Python linter (config in python/pyproject.toml)
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+
+  # Rust and tests use the local toolchain and python/.venv
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --all-targets -- -D warnings
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+      - id: cargo-test
+        name: cargo test
+        entry: cargo test --quiet
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
+        stages: [pre-push]
+      - id: python-tests
+        name: python unittest
+        entry: bash -c 'cd python && .venv/bin/python -m unittest discover -q tests'
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [pre-push]

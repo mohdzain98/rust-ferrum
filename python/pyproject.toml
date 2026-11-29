@@ -1,0 +1,13 @@
+# Tool settings for the Python harness. Not a package: scripts run from python/.
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["."]  # so `ferrum`, `baseline`, `evaluate` count as first-party imports
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

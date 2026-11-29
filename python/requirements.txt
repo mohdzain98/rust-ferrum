@@ -1,0 +1,5 @@
+# Python harness only: data prep, reference baselines, metrics, runs.
+# Algorithms under study live in Rust (see CLAUDE.md).
+rank-bm25==0.2.2
+numpy==2.4.6
+pytrec-eval-terrier==0.5.11

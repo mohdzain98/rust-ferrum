@@ -1,5 +1,5 @@
 [package]
-name = "common"
+name = "ferrum-ir-common"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -7,3 +7,5 @@ publish.workspace = true
 description = "Shared tokenizer, metrics and dataset loading for rust-ferrum crates."
 
 [dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"

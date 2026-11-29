@@ -1,0 +1,27 @@
+{
+    // Python harness venv: used by the editor and activated in new terminals.
+    "python.defaultInterpreterPath": "${workspaceFolder}/python/.venv/bin/python",
+    "python.terminal.activateEnvironment": true,
+    // Scripts import `ferrum` and each other from python/.
+    "python.analysis.extraPaths": ["${workspaceFolder}/python"],
+    "black-formatter.path": ["${workspaceFolder}/python/.venv/bin/black"],
+
+    "[rust]": {
+        "editor.defaultFormatter": "rust-lang.rust-analyzer",
+        "editor.formatOnSave": true
+    },
+    "[python]": {
+        "editor.defaultFormatter": "ms-python.black-formatter",
+        "editor.formatOnSave": true
+    },
+    "rust-analyzer.check.command": "clippy",
+
+    "files.exclude": {
+        "**/__pycache__": true
+    },
+    "search.exclude": {
+        "data/**": true,
+        "target/**": true,
+        "python/.venv/**": true
+    }
+}

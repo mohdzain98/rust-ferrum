@@ -4,9 +4,10 @@ Retrieval algorithms from scratch in Rust. Learning repo, one crate per project.
 Owner background: Python data science / GenAI engineer, new to Rust.
 
 ## Your role (Claude Code)
-- The owner writes the core algorithm code. Do not write or rewrite it unless asked.
-- You may: scaffold folders and Cargo files, write tests, data loaders and benchmark harnesses, review code.
-- When stuck: give a hint first, then a small example on a different problem, then the solution only if asked.
+- Claude writes all the code, including the core algorithms. The owner learns by reading it.
+- Write code to be read by someone new to Rust: module docs that explain the idea, comments on non-obvious Rust (ownership, borrowing, traits, iterators), and Python comparisons where they help.
+- After each piece of work, explain the main Rust concepts it used and point to the lines that show them.
+- When the owner asks a question or tries a change: give a hint first, then a small example, then the solution if asked.
 - Explain compiler errors in plain words and relate them to Python where it helps.
 - Challenge each "twist": name weaknesses, prior work and an experiment that could disprove it.
 - Never invent results. Report only numbers from commands that were actually run.
@@ -15,9 +16,14 @@ Owner background: Python data science / GenAI engineer, new to Rust.
     rust-ferrum/
     ├── Cargo.toml        # [workspace] members = ["crates/*"]
     ├── CLAUDE.md
-    ├── README.md         # roadmap, status, headline results
+    ├── README.md         # overview, headline results
+    ├── ROADMAP.md        # project status table
+    ├── docs/
+    │   ├── formats.md    # file formats and CLI contracts between Rust and Python
+    │   └── projects/     # one implementation plan per project
+    ├── python/           # harness only: data prep, baselines, metrics, runs, plots
     ├── crates/
-    │   ├── common/       # tokenizer, metrics, data loading
+    │   ├── common/       # tokenizer, dataset loading
     │   ├── bm25/         # src/, tests/, benches/
     │   ├── word2vec/
     │   ├── hybrid/       # depends on bm25 and word2vec
@@ -29,10 +35,21 @@ Owner background: Python data science / GenAI engineer, new to Rust.
     └── data/             # git-ignored
 
 - Create a crate only when its project starts. Every folder under `crates/` needs a `Cargo.toml`.
+- Package names use the `ferrum-ir-` prefix so they group on crates.io (`ferrum-ir-bm25`, `ferrum-ir-common`, `ferrum-ir-hnsw`, ...); the bare `ferrum-` prefix is crowded by unrelated projects. Folders stay short (`crates/bm25`). In code the library is `ferrum_ir_bm25`. Binaries keep short names (`bm25`) via `[[bin]]`. Cargo commands use the package name: `cargo test -p ferrum-ir-bm25`.
 - Benchmarks live in each crate's `benches/`, with the simple baseline beside them. A root `benches/` is not picked up in a virtual workspace.
 - Keep failed experiments and note why they failed.
 - `rerank` receives section titles as input data and does not depend on `toc`.
-- Mark a project ✅ in the root README only when its "Done" criteria are met.
+- Mark a project ✅ in `ROADMAP.md` only when its "Done" criteria are met.
+
+## Rust core, Python harness
+- Core algorithms, indexes and scoring stay in Rust.
+- Python (in `python/`) only prepares data, runs reference baselines, computes comparison metrics, launches benchmarks and plots results.
+- Rust and Python exchange JSONL/CSV files defined in `docs/formats.md`. No PyO3 yet.
+- Change a format in `docs/formats.md` first, then both sides, in the same commit.
+- The tokenizer is defined once in `docs/formats.md` and implemented on both sides; a parity check must pass before scores are compared.
+- Rust and Python outputs are scored by the same Python code (`python/evaluate.py`).
+- Python may use any libraries for the harness; reference baselines come from established libraries (e.g. `rank_bm25`), never reimplemented.
+- Claude may write the Python harness. Results tables in `experiments/` come only from `python/run.py` output.
 
 ## Rules
 - Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` before calling work done.

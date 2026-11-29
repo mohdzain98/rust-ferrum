@@ -17,23 +17,23 @@ metadata:
     - Microsoft Pragmatic Rust Guidelines (selected; see references/)
     - ripgrep, tokio, serde, polars, axum, cargo codebases
 ---
- 
+
 # Rust Skills
- 
+
 268 rules across 26 categories for idiomatic, safe, and fast Rust. Current for Rust 1.100 (2024 edition). This file is the index; each rule lives in `rules/<id>.md` next to it.
- 
+
 ## How to use
- 
+
 1. Find the task in the table below. It names the categories to scan. A task that spans several rows uses all of them.
 2. In the index, read the summaries in those categories. Open the rule file for every rule that bears on the code in front of you.
 3. Apply the rules. When two rules pull in different directions, the higher-impact category wins: CRITICAL > HIGH > MEDIUM > LOW.
 4. When reviewing, report each finding with its rule id (for example `own-slice-over-vec`) and the fix.
 Done when every rule you opened is either applied or skipped for a stated reason.
- 
+
 If `rules/` is not next to this file (a single-file install), fetch a rule from `https://raw.githubusercontent.com/leonardomso/rust-skills/master/rules/<id>.md`.
- 
+
 ## Task → categories
- 
+
 | Task                              | Categories                                       |
 | --------------------------------- | ------------------------------------------------ |
 | New function                      | `own-`, `err-`, `name-`, `pat-`                  |
@@ -55,11 +55,11 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 | Performance tuning                | `perf-`, `opt-`, `mem-`                          |
 | Cargo.toml, workspace, CI setup   | `proj-`, `lint-`, `opt-`, `perf-release-profile` |
 | Code review                       | every category the code touches, then `anti-`    |
- 
+
 ## Index
- 
+
 ### 1. Ownership & Borrowing (CRITICAL)
- 
+
 - [`own-borrow-over-clone`](rules/own-borrow-over-clone.md) - Borrow with `&T` and clone only to store, send across threads, or share via `Arc`
 - [`own-slice-over-vec`](rules/own-slice-over-vec.md) - Take `&[T]`, `&str`, and `&Path` in parameters, not `&Vec<T>`, `&String`, or `&PathBuf`
 - [`own-cow-conditional`](rules/own-cow-conditional.md) - Use `Cow<'a, T>` for conditional ownership
@@ -73,7 +73,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`own-move-large`](rules/own-move-large.md) - Move large types instead of copying; use `Box` if moves are expensive
 - [`own-lifetime-elision`](rules/own-lifetime-elision.md) - Rely on lifetime elision rules; add explicit lifetimes only when required
 ### 2. Error Handling (CRITICAL)
- 
+
 - [`err-thiserror-lib`](rules/err-thiserror-lib.md) - Use `thiserror` for library error types
 - [`err-anyhow-app`](rules/err-anyhow-app.md) - Use `anyhow` for application error handling
 - [`err-result-over-panic`](rules/err-result-over-panic.md) - Return `Result<T, E>` for recoverable errors; panic only for bugs and unrecoverable state
@@ -86,7 +86,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`err-lowercase-msg`](rules/err-lowercase-msg.md) - Start error messages lowercase, no trailing punctuation
 - [`err-custom-type`](rules/err-custom-type.md) - Define custom error types for domain-specific failures
 ### 3. Memory Optimization (CRITICAL)
- 
+
 - [`mem-with-capacity`](rules/mem-with-capacity.md) - Use `with_capacity()` when size is known
 - [`mem-smallvec`](rules/mem-smallvec.md) - Use `SmallVec` for usually-small collections
 - [`mem-arrayvec`](rules/mem-arrayvec.md) - Use `ArrayVec<T, N>` for fixed-capacity collections that never heap-allocate
@@ -108,7 +108,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`mem-global-allocator`](rules/mem-global-allocator.md) - For allocation-heavy applications, try a different global allocator and keep it only if benchmarks improve
 - [`mem-shrink-to-fit`](rules/mem-shrink-to-fit.md) - Call `shrink_to_fit()` on large, long-lived collections that were built by pushing
 ### 4. Unsafe Code (CRITICAL)
- 
+
 - [`unsafe-safety-comment`](rules/unsafe-safety-comment.md) - Write a `// SAFETY:` comment above every `unsafe` block and a `# Safety` section in every `unsafe fn`.
 - [`unsafe-minimize-scope`](rules/unsafe-minimize-scope.md) - Keep `unsafe` blocks as small as possible — mark only the operation that requires unsafety, not the surrounding safe code.
 - [`unsafe-miri-ci`](rules/unsafe-miri-ci.md) - Run `cargo miri test` in CI for every crate that contains `unsafe` code.
@@ -118,7 +118,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`unsafe-no-mangle-unsafe`](rules/unsafe-no-mangle-unsafe.md) - In Rust 2024, write `#[unsafe(no_mangle)]`, `#[unsafe(export_name = "...")]`, and `#[unsafe(link_section = "...")]` — not the bare attribute forms.
 - [`unsafe-sound-abstractions`](rules/unsafe-sound-abstractions.md) - Keep every safe function sound: no input to it may cause undefined behavior. Mark functions `unsafe` only when the caller must uphold a UB-relevant invariant
 ### 5. API Design (HIGH)
- 
+
 - [`api-builder-pattern`](rules/api-builder-pattern.md) - Use Builder pattern for complex construction
 - [`api-builder-must-use`](rules/api-builder-must-use.md) - Mark builder methods with `#[must_use]` to prevent silent drops
 - [`api-newtype-safety`](rules/api-newtype-safety.md) - Use newtypes to prevent mixing semantically different values
@@ -143,7 +143,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`api-sans-io`](rules/api-sans-io.md) - Take `impl Read`/`impl Write` (or their async counterparts) instead of files or paths for one-shot I/O
 - [`api-types-send`](rules/api-types-send.md) - Make public types and the futures they produce `Send`, and assert it so it stays that way
 ### 6. Async/Await (HIGH)
- 
+
 - [`async-tokio-runtime`](rules/async-tokio-runtime.md) - Configure Tokio runtime appropriately for your workload
 - [`async-no-lock-await`](rules/async-no-lock-await.md) - Release `Mutex`/`RwLock` guards before `.await`: take what you need, drop the lock, do the async work, then lock briefly to write back
 - [`async-spawn-blocking`](rules/async-spawn-blocking.md) - Use `spawn_blocking` for CPU-intensive work
@@ -165,13 +165,13 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`async-future-size`](rules/async-future-size.md) - Track the size of futures on hot paths and keep large values out of their state machines
 - [`async-yield-points`](rules/async-yield-points.md) - Add `yield_now().await` points to long CPU-bound loops in async code so they do not starve other tasks
 ### 7. Concurrency (HIGH)
- 
+
 - [`conc-rayon-par-iter`](rules/conc-rayon-par-iter.md) - Use rayon's `par_iter()` for CPU-bound data parallelism
 - [`conc-scoped-threads`](rules/conc-scoped-threads.md) - Use `std::thread::scope` to borrow stack data across threads
 - [`conc-atomic-ordering`](rules/conc-atomic-ordering.md) - Use the weakest correct memory `Ordering` for every atomic operation
 - [`conc-thread-local`](rules/conc-thread-local.md) - Prefer `thread_local!` with `Cell`/`RefCell` over `static mut`
 ### 8. Compiler Optimization (HIGH)
- 
+
 - [`opt-inline-small`](rules/opt-inline-small.md) - Use `#[inline]` for small hot functions
 - [`opt-inline-always-rare`](rules/opt-inline-always-rare.md) - Use `#[inline(always)]` sparingly—only for critical hot paths proven by profiling
 - [`opt-inline-never-cold`](rules/opt-inline-never-cold.md) - Move error, panic, and fallback paths into `#[cold]` `#[inline(never)]` functions so hot code stays small
@@ -184,14 +184,14 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`opt-simd-portable`](rules/opt-simd-portable.md) - Use portable SIMD for vectorized operations across architectures
 - [`opt-cache-friendly`](rules/opt-cache-friendly.md) - Organize data for cache-efficient access patterns
 ### 9. Numeric & Arithmetic Safety (HIGH)
- 
+
 - [`num-overflow-explicit`](rules/num-overflow-explicit.md) - Handle integer overflow explicitly: `checked_`/`saturating_`/`wrapping_`/`overflowing_`
 - [`num-cast-try-from`](rules/num-cast-try-from.md) - Convert numbers with `From` for widening and `TryFrom` for narrowing; keep `as` for casts you know are lossless or intentionally truncating
 - [`num-float-compare`](rules/num-float-compare.md) - Compare floats with a tolerance and order them with `total_cmp`; `==` on computed floats is almost always wrong
 - [`num-saturating-clamp`](rules/num-saturating-clamp.md) - Bound values with `clamp` and saturating arithmetic
 - [`num-nonzero`](rules/num-nonzero.md) - Use `NonZero*` types to forbid zero and unlock the niche optimization
 ### 10. Type Safety (MEDIUM)
- 
+
 - [`type-newtype-ids`](rules/type-newtype-ids.md) - Wrap IDs in newtypes: `UserId(u64)`
 - [`type-newtype-validated`](rules/type-newtype-validated.md) - Use newtypes to enforce validation at construction time
 - [`type-enum-states`](rules/type-enum-states.md) - Use enums for mutually exclusive states
@@ -206,7 +206,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`type-display-vs-debug`](rules/type-display-vs-debug.md) - Use `Display` for user-facing output and `Debug` for diagnostics; never swap them
 - [`type-numeric-fmt`](rules/type-numeric-fmt.md) - Implement `LowerHex`, `UpperHex`, `Octal`, and `Binary` for numeric newtypes
 ### 11. Trait & Generics Design (MEDIUM)
- 
+
 - [`trait-associated-type-vs-generic`](rules/trait-associated-type-vs-generic.md) - Use an associated type when each impl has exactly one output type; use a generic parameter when a type can implement the trait for many input types
 - [`trait-blanket-impl`](rules/trait-blanket-impl.md) - Use a blanket impl `impl<T: Bound> Trait for T` to give behaviour to every type that satisfies a bound
 - [`trait-coherence-newtype`](rules/trait-coherence-newtype.md) - Respect the orphan rule; wrap a foreign type in a newtype to implement a foreign trait on it
@@ -214,18 +214,18 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`trait-dyn-vs-generic`](rules/trait-dyn-vs-generic.md) - Default to generics and `impl Trait`; use `dyn Trait` only for mixed types, runtime choice, or plug-ins
 - [`trait-object-safety`](rules/trait-object-safety.md) - Keep a trait dyn-compatible (object-safe) when you need `dyn Trait`
 ### 12. Conversions (MEDIUM)
- 
+
 - [`conv-tryfrom-fallible`](rules/conv-tryfrom-fallible.md) - Implement `TryFrom` for fallible conversions instead of ad-hoc conversion functions
 - [`conv-fromstr-parsing`](rules/conv-fromstr-parsing.md) - Implement `FromStr` to enable `str::parse` for string-to-type conversions
 - [`conv-asmut-mutable`](rules/conv-asmut-mutable.md) - Accept `impl AsMut<T>` for flexible mutable borrowed inputs instead of concrete mutable references
 ### 13. Const & Compile-Time (MEDIUM)
- 
+
 - [`const-block`](rules/const-block.md) - Use inline `const { }` blocks for compile-time evaluation and assertions
 - [`const-fn`](rules/const-fn.md) - Make functions `const fn` when they can run at compile time
 - [`const-generics`](rules/const-generics.md) - Parameterize over values with const generics `<const N: usize>`
 - [`const-vs-static`](rules/const-vs-static.md) - Use `const` for an inlined value and `static` for a single addressed instance
 ### 14. Serde (MEDIUM)
- 
+
 - [`serde-rename-all`](rules/serde-rename-all.md) - Match the external naming convention with `#[serde(rename_all = ...)]`
 - [`serde-default-compat`](rules/serde-default-compat.md) - Use `#[serde(default)]` for optional and backward-compatible fields
 - [`serde-skip-empty`](rules/serde-skip-empty.md) - Omit empty fields with `skip_serializing_if`
@@ -235,14 +235,14 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`serde-custom-with`](rules/serde-custom-with.md) - Customize a field's (de)serialization with `with` / `serialize_with` / `deserialize_with`
 - [`serde-try-from-validate`](rules/serde-try-from-validate.md) - Validate while deserializing with `#[serde(try_from = "Raw")]`
 ### 15. Pattern Matching (MEDIUM)
- 
+
 - [`pat-let-else`](rules/pat-let-else.md) - Use `let ... else` for early-return pattern extraction
 - [`pat-matches-macro`](rules/pat-matches-macro.md) - Use `matches!()` for boolean pattern tests
 - [`pat-if-let-chains`](rules/pat-if-let-chains.md) - Use `if let` chains to combine pattern bindings and conditions
 - [`pat-exhaustive-enum`](rules/pat-exhaustive-enum.md) - Match owned enums exhaustively; avoid catch-all `_` that hides new variants
 - [`pat-at-bindings`](rules/pat-at-bindings.md) - Use `@` bindings to capture a value while matching it against a pattern
 ### 16. Macros (MEDIUM)
- 
+
 - [`macro-prefer-functions`](rules/macro-prefer-functions.md) - Reach for a macro only when a function or generic cannot express it
 - [`macro-rules-hygiene`](rules/macro-rules-hygiene.md) - Rely on `macro_rules!` hygiene and use `$crate` for paths to your crate's items
 - [`macro-fragment-specifiers`](rules/macro-fragment-specifiers.md) - Capture with precise fragment specifiers, not raw `:tt`, where you can
@@ -254,20 +254,20 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`macro-cfg-select`](rules/macro-cfg-select.md) - Use `cfg_select!` (stable since Rust 1.95) to pick one compile-time branch instead of stacked `#[cfg]` or the `cfg-if` crate
 - [`macro-pin-impl-crate`](rules/macro-pin-impl-crate.md) - Pin a companion proc-macro crate to your crate's exact version with `=x.y.z`
 ### 17. Closures (MEDIUM)
- 
+
 - [`closure-fn-trait-bounds`](rules/closure-fn-trait-bounds.md) - Require the least restrictive `Fn` trait a callback needs (`FnOnce` ⊇ `FnMut` ⊇ `Fn`)
 - [`closure-impl-fn-return`](rules/closure-impl-fn-return.md) - Return closures as `impl Fn`/`FnMut`/`FnOnce`, not `Box<dyn Fn>`
 - [`closure-move-capture`](rules/closure-move-capture.md) - Use `move` for closures that outlive the current scope; clone before `move` to keep the original
 - [`closure-static-vs-dyn`](rules/closure-static-vs-dyn.md) - Accept `impl Fn` (generic) for hot callbacks; use `&dyn Fn`/`Box<dyn Fn>` to cut code size or to store them
 - [`closure-disjoint-capture`](rules/closure-disjoint-capture.md) - Capture only what you use; lean on edition-2021 disjoint closure captures
 ### 18. Collections (MEDIUM)
- 
+
 - [`coll-binaryheap`](rules/coll-binaryheap.md) - Use `BinaryHeap` for a priority queue or repeated max-extraction
 - [`coll-map-choice`](rules/coll-map-choice.md) - Pick the map by access pattern: `HashMap` (fast, unordered), `BTreeMap` (sorted / range queries), `IndexMap` (insertion order)
 - [`coll-seq-choice`](rules/coll-seq-choice.md) - Default to `Vec`; use `VecDeque` for queue/deque behaviour; avoid `LinkedList`
 - [`coll-set-membership`](rules/coll-set-membership.md) - Use `HashSet`/`BTreeSet` for membership tests and dedup, not linear `Vec::contains`
 ### 19. Naming Conventions (MEDIUM)
- 
+
 - [`name-types-camel`](rules/name-types-camel.md) - Use `UpperCamelCase` for types, traits, and enum names
 - [`name-variants-camel`](rules/name-variants-camel.md) - Use `UpperCamelCase` for enum variants
 - [`name-funcs-snake`](rules/name-funcs-snake.md) - Use `snake_case` for functions, methods, variables, and modules
@@ -285,7 +285,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`name-crate-no-rs`](rules/name-crate-no-rs.md) - Name crates for what they do, without a `-rs` or `-rust` suffix
 - [`name-weasel-words`](rules/name-weasel-words.md) - Name types for what they do; replace `Service`, `Manager`, `Factory`, and similar empty words with a specific noun
 ### 20. Testing (MEDIUM)
- 
+
 - [`test-cfg-test-module`](rules/test-cfg-test-module.md) - Put unit tests in `#[cfg(test)] mod tests { }` within each module
 - [`test-use-super`](rules/test-use-super.md) - Use `use super::*;` in test modules to access parent module items
 - [`test-integration-dir`](rules/test-integration-dir.md) - Put integration tests in the `tests/` directory
@@ -304,7 +304,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`test-no-tautological`](rules/test-no-tautological.md) - Test properties and independently known values, not a restatement of the code under test
 - [`test-utils-feature-gated`](rules/test-utils-feature-gated.md) - Put mocks, fake data, and safety-check overrides behind a `test-util` feature
 ### 21. Documentation (MEDIUM)
- 
+
 - [`doc-all-public`](rules/doc-all-public.md) - Document all public items with `///` doc comments
 - [`doc-module-inner`](rules/doc-module-inner.md) - Use `//!` for module-level documentation
 - [`doc-examples-section`](rules/doc-examples-section.md) - Include `# Examples` with runnable code
@@ -319,7 +319,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`doc-alias-suggestions`](rules/doc-alias-suggestions.md) - Add `#[doc(alias = "...")]` so users and rustc find an item under the name they expect
 - [`doc-first-sentence`](rules/doc-first-sentence.md) - Make the first sentence of a doc comment a short, one-line summary of about 15 words or fewer
 ### 22. Observability (MEDIUM)
- 
+
 - [`obs-tracing-over-log`](rules/obs-tracing-over-log.md) - Use `tracing` for structured, span-aware diagnostics instead of `println!` or bare `log`
 - [`obs-library-facade`](rules/obs-library-facade.md) - Libraries emit through the tracing/log facade and never install a subscriber
 - [`obs-structured-fields`](rules/obs-structured-fields.md) - Record structured key-value fields, not values interpolated into the message string
@@ -329,7 +329,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`obs-no-sensitive-data`](rules/obs-no-sensitive-data.md) - Redact or skip secrets and PII before they reach a log; never log them raw
 - [`obs-log-overhead`](rules/obs-log-overhead.md) - Keep telemetry on hot paths cheap: no allocation per event and no per-item events in inner loops
 ### 23. Performance Patterns (MEDIUM)
- 
+
 - [`perf-iter-over-index`](rules/perf-iter-over-index.md) - Iterate with `iter()`, `iter_mut()`, `zip` and adapters instead of indexing in a `0..len` loop
 - [`perf-iter-lazy`](rules/perf-iter-lazy.md) - Keep iterators lazy, collect only when needed
 - [`perf-collect-once`](rules/perf-collect-once.md) - Chain iterator adapters and collect once at the end, or not at all
@@ -344,7 +344,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`perf-ahash`](rules/perf-ahash.md) - Use a faster hasher (`ahash` / `FxHashMap`) when DoS resistance is not needed
 - [`perf-io-buffering`](rules/perf-io-buffering.md) - Wrap `Read`/`Write` in `BufReader`/`BufWriter` for many small operations
 ### 24. Project Structure (LOW)
- 
+
 - [`proj-lib-main-split`](rules/proj-lib-main-split.md) - Keep `main.rs` minimal, logic in `lib.rs`
 - [`proj-mod-by-feature`](rules/proj-mod-by-feature.md) - Organize modules by feature, not type
 - [`proj-flat-small`](rules/proj-flat-small.md) - Keep small projects flat
@@ -361,7 +361,7 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`proj-build-rs-minimal`](rules/proj-build-rs-minimal.md) - Keep `build.rs` minimal, deterministic, and idempotent
 - [`proj-dependency-cooldown`](rules/proj-dependency-cooldown.md) - Set a minimum publish age so the resolver skips brand-new dependency versions
 ### 25. Clippy & Linting (LOW)
- 
+
 - [`lint-pedantic-selective`](rules/lint-pedantic-selective.md) - Enable clippy::pedantic selectively
 - [`lint-missing-docs`](rules/lint-missing-docs.md) - Warn on missing documentation for public items
 - [`lint-unsafe-doc`](rules/lint-unsafe-doc.md) - Require documentation for unsafe blocks
@@ -375,11 +375,11 @@ If `rules/` is not next to this file (a single-file install), fetch a rule from 
 - [`lint-expect-over-allow`](rules/lint-expect-over-allow.md) - Use `#[expect(lint, reason = "...")]` instead of `#[allow]` when overriding a lint for one item
 - [`lint-clippy-groups`](rules/lint-clippy-groups.md) - Keep clippy's default groups on — `correctness` at deny; `suspicious`, `style`, `complexity`, and `perf` at warn — set them once in `[lints.clippy]`, and fail CI on their warnings
 ### 26. Anti-patterns (REFERENCE)
- 
+
 - [`anti-empty-catch`](rules/anti-empty-catch.md) - Handle, propagate, or log every error; make an intentional discard explicit and commented
 - [`anti-over-abstraction`](rules/anti-over-abstraction.md) - Start concrete; add generics or traits when a second real use case appears
 Common mistakes and the rule that fixes each:
- 
+
 | Symptom                                   | Fix                                                                                                        |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `.unwrap()` in production code            | [`err-no-unwrap-prod`](rules/err-no-unwrap-prod.md)                                                        |
@@ -394,4 +394,3 @@ Common mistakes and the rule that fixes each:
 | Optimizing without a profile              | [`perf-profile-first`](rules/perf-profile-first.md)                                                        |
 | Strings where an enum or newtype fits     | [`type-no-stringly`](rules/type-no-stringly.md)                                                            |
 | `Box<dyn Trait>` where `impl Trait` works | [`trait-dyn-vs-generic`](rules/trait-dyn-vs-generic.md)                                                    |
- 

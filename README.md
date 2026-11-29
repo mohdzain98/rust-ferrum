@@ -6,9 +6,11 @@ This is a learning repo. Each algorithm is written by hand, checked against a kn
 
 ## Roadmap
 
+Full status: [ROADMAP.md](ROADMAP.md).
+
 | # | Project | Crate | Status | Plan |
 |---|---------|-------|--------|------|
-| 1 | BM25 with inverted index | [`bm25`](crates/bm25) | 🚧 scaffolded | [plan](docs/projects/01-bm25.md) |
+| 1 | BM25 with inverted index | [`bm25`](crates/bm25) | 🚧 baseline done, twist next | [plan](docs/projects/01-bm25.md) |
 | 2 | Word2Vec (skip-gram, negative sampling) | `word2vec` | ⏳ planned | — |
 | 3 | Hybrid search (BM25 + vectors) | `hybrid` | ⏳ planned | — |
 | 4 | Table-of-contents builder | `toc` | ⏳ planned | — |
@@ -19,7 +21,14 @@ Overview of all projects: [docs/INITIAL_PLAND.md](docs/INITIAL_PLAND.md).
 
 ## Headline results
 
-None yet. Numbers will appear here only after they are measured on the stated dataset and hardware.
+BEIR SciFact test (300 queries), Apple M1, release build. [Details](experiments/bm25-baseline/notes.md).
+
+| System | nDCG@10 | recall@10 | p50 query latency |
+|--------|---------|-----------|-------------------|
+| Rust BM25 (this repo) | 0.6519 | 0.7740 | 39.4 µs |
+| Python `rank_bm25` | 0.6519 | 0.7740 | 10,082.9 µs |
+
+Rust scores are bit-identical to `rank_bm25` on every query.
 
 ## Layout
 
@@ -27,11 +36,14 @@ None yet. Numbers will appear here only after they are measured on the stated da
 rust-ferrum/
 ├── Cargo.toml        # workspace: members = ["crates/*"]
 ├── crates/
-│   ├── common/       # tokenizer, metrics, data loading
+│   ├── common/       # tokenizer, dataset loading
 │   └── bm25/         # src/, tests/, benches/
+├── ROADMAP.md        # status table
 ├── docs/
 │   ├── INITIAL_PLAND.md   # overview
+│   ├── formats.md         # Rust ↔ Python file formats and CLI
 │   └── projects/          # one implementation plan per project
+├── python/           # harness: data prep, baselines, metrics, runs
 ├── experiments/      # one folder per twist: notes.md, results.csv
 └── data/             # datasets, git-ignored
 ```
@@ -40,13 +52,16 @@ Crates are added when their project starts.
 
 ## Getting started
 
-Requires Rust 1.85 or newer (edition 2024).
+Requires Rust 1.85 or newer (edition 2024) and Python 3.11 or newer.
 
 ```sh
-cargo build
-cargo test
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
+make setup    # python/.venv, requirements, git hooks (format + lint on commit, tests on push)
+make check    # fmt, clippy -D warnings, ruff, all Rust and Python tests
+make run      # download SciFact if needed, run Rust BM25 and rank_bm25, write experiments/bm25-baseline/
+make query Q="vitamin D and bone density"
+make          # list every command
 ```
 
-Datasets go in `data/`. Download steps are in each project's plan.
+The algorithms are in Rust. Python is the harness around them: it downloads data, runs reference baselines and scores results. The two sides talk through JSONL/CSV files ([docs/formats.md](docs/formats.md)). See [python/README.md](python/README.md).
+
+Crates are published under the `ferrum-ir-` prefix (`ferrum-ir-bm25`, ...); folders stay short (`crates/bm25`).
