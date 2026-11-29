@@ -21,6 +21,26 @@ Overview of all projects: [docs/INITIAL_PLAND.md](docs/INITIAL_PLAND.md).
 
 ## Headline results
 
+### Project 1, BM25: outcome
+
+> **BM25 from scratch in Rust, matching `rank_bm25` on SciFact quality and roughly 230–280× faster per query, mainly due to the inverted index. A word-proximity bonus showed no significant gain.**
+
+- **Correct:** scores are bit-identical to Python `rank_bm25` on all 300 test and 809 train queries. nDCG@10 is 0.6519 and recall@10 is 0.7740.
+- **Fast:** median query latency is 39–44 µs, against 10.2–11.0 ms for `rank_bm25`. That is 232×, 268× and 282× across three runs.
+- **Why fast:** the same exhaustive method in Rust takes 2.48 ms per query (criterion). So the inverted index gives ~62×, and the language roughly 4×.
+- **Twist failed:** the proximity bonus gave +0.0006 nDCG@10 on test (p = 0.69) at 2.7× the mean query time.
+
+Where the evidence is:
+
+| What | Where |
+|------|-------|
+| Baseline run, Rust vs `rank_bm25` | [experiments/bm25-baseline/](experiments/bm25-baseline/notes.md) |
+| Proximity twist: train tuning, test result, significance | [experiments/bm25-proximity/](experiments/bm25-proximity/notes.md) |
+| Criterion benchmarks, exhaustive baseline | [crates/bm25/README.md](crates/bm25/README.md#benchmarks-criterion) |
+| Raw tables: `results.csv`, `per_query.csv`, `significance.csv`, `env.json` | in each `experiments/` folder |
+
+### Details
+
 BEIR SciFact test (300 queries), Apple M1, release build. [Details](experiments/bm25-baseline/notes.md).
 
 | System | nDCG@10 | recall@10 | p50 query latency |

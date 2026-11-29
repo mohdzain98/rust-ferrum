@@ -2,6 +2,8 @@
 
 BM25 keyword ranking over an inverted index, written from scratch. Plan: [docs/projects/01-bm25.md](../../docs/projects/01-bm25.md).
 
+**Outcome:** BM25 from scratch in Rust, matching `rank_bm25` on SciFact quality (bit-identical scores) and roughly 230–280× faster per query, mainly due to the inverted index. A word-proximity bonus showed no significant gain. Evidence: [baseline](../../experiments/bm25-baseline/notes.md), [proximity](../../experiments/bm25-proximity/notes.md), [benchmarks](#benchmarks-criterion).
+
 ## Goal
 
 Rank documents by term frequency, term rarity and document length. Match Python `rank_bm25` exactly, then try a word-proximity bonus.
