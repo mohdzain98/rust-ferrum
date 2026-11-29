@@ -141,3 +141,77 @@ fn exit_codes() {
         Some(1)
     );
 }
+
+#[test]
+fn search_with_proximity_records_settings() {
+    let dir = temp_dir("proximity");
+    let corpus = write(&dir, "corpus.jsonl", CORPUS);
+    let queries = write(&dir, "queries.jsonl", QUERIES);
+    let out = dir.join("prox.jsonl");
+    let output = bm25(&[
+        "search",
+        "--corpus",
+        path_str(&corpus),
+        "--queries",
+        path_str(&queries),
+        "--out",
+        path_str(&out),
+        "--proximity",
+        "0.5",
+        "--window",
+        "3",
+    ]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let meta: RunMeta = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("prox.meta.json")).expect("read meta"),
+    )
+    .expect("valid meta");
+    assert_eq!(meta.system, "rust-bm25-proximity");
+    let proximity = meta.params.proximity.expect("proximity settings recorded");
+    assert_eq!(
+        (proximity.alpha, proximity.window, proximity.candidates),
+        (0.5, 3, 100)
+    );
+}
+
+#[test]
+fn plain_search_meta_has_no_proximity_key() {
+    let dir = temp_dir("plain-meta");
+    let corpus = write(&dir, "corpus.jsonl", CORPUS);
+    let queries = write(&dir, "queries.jsonl", QUERIES);
+    let out = dir.join("plain.jsonl");
+    let args = [
+        "search",
+        "--corpus",
+        path_str(&corpus),
+        "--queries",
+        path_str(&queries),
+        "--out",
+        path_str(&out),
+    ];
+    assert!(bm25(&args).status.success());
+    let meta = std::fs::read_to_string(dir.join("plain.meta.json")).expect("read meta");
+    assert!(!meta.contains("proximity"), "{meta}");
+}
+
+#[test]
+fn bad_proximity_arguments_exit_2() {
+    let dir = temp_dir("bad-proximity");
+    let corpus = write(&dir, "corpus.jsonl", CORPUS);
+    let corpus = path_str(&corpus);
+    // Negative weight, zero window, and --window without --proximity.
+    for extra in [
+        &["--proximity", "-1"][..],
+        &["--proximity", "1", "--window", "0"][..],
+        &["--window", "3"][..],
+    ] {
+        let mut args = vec!["query", "--corpus", corpus];
+        args.extend_from_slice(extra);
+        args.push("cat");
+        assert_eq!(bm25(&args).status.code(), Some(2), "args: {extra:?}");
+    }
+}

@@ -5,9 +5,11 @@ VENV    := python/.venv
 PY      := $(VENV)/bin/python
 CORPUS  := data/scifact/corpus.jsonl
 
-# Overridable: make run NAME=bm25-baseline-train SPLIT=train
+# Overridable: make run NAME=bm25-proximity/train SPLIT=train ALPHAS="0.1 0.5 1"
 NAME    ?= bm25-baseline
 SPLIT   ?= test
+ALPHAS  ?=
+WINDOW  ?= 5
 Q       ?= vitamin D and bone density
 
 .DEFAULT_GOAL := help
@@ -61,8 +63,8 @@ pre-commit: ## Run every pre-commit hook on all files
 data: ## Download SciFact into data/scifact/
 	cd python && .venv/bin/python prepare_data.py
 
-run: ## Build, run Rust + rank_bm25, write experiments/$(NAME)/ (NAME=, SPLIT=)
-	cd python && .venv/bin/python run.py --name $(NAME) --split $(SPLIT)
+run: ## Build, run Rust + rank_bm25 (+ proximity), write experiments/$(NAME)/ (NAME= SPLIT= ALPHAS= WINDOW=)
+	cd python && .venv/bin/python run.py --name $(NAME) --split $(SPLIT) --window $(WINDOW) $(if $(ALPHAS),--alphas $(ALPHAS))
 
 query: ## One BM25 query on SciFact: make query Q="your words"
 	cargo run --release -q -p ferrum-ir-bm25 -- query --corpus $(CORPUS) $(Q)

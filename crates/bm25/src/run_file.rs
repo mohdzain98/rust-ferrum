@@ -42,6 +42,18 @@ pub struct MetaParams {
     pub b: f64,
     pub epsilon: f64,
     pub k: usize,
+    /// Present only for runs with the proximity bonus.
+    /// `Option<T>` is Rust's "maybe a value": `Some(x)` or `None`, like
+    /// `x | None` in Python type hints, but the compiler makes you handle `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proximity: Option<MetaProximity>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MetaProximity {
+    pub alpha: f64,
+    pub window: u32,
+    pub candidates: usize,
 }
 
 /// One line written by `bm25 tokenize`.

@@ -35,8 +35,16 @@ pub fn top_k(scores: &[f64], k: usize) -> Vec<Hit> {
         hits.select_nth_unstable_by(k - 1, rank_order);
         hits.truncate(k);
     }
-    hits.sort_unstable_by(rank_order);
+    sort_hits(&mut hits);
     hits
+}
+
+/// Sorts hits best first: higher score, then lower document ID.
+///
+/// Takes `&mut [Hit]`, a mutable borrow of a slice, so it works on a `Vec`
+/// or on part of one, sorting in place like Python's `list.sort()`.
+pub fn sort_hits(hits: &mut [Hit]) {
+    hits.sort_unstable_by(rank_order);
 }
 
 /// "Better hit first": higher score, then lower document ID.

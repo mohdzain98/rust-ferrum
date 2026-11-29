@@ -1,11 +1,12 @@
 """Scores and compares run files with one shared implementation.
 
-Subcommands: `score` (recall@10, nDCG@10, latency -> results.csv and
-per_query.csv), `compare` (do two systems give the same scores and rankings?)
-and `parity` (do Rust and Python tokenize identically?). See docs/formats.md.
+Subcommands: `score` (recall@10, nDCG@10, latency -> results.csv, per_query.csv),
+`compare` (same scores and rankings?), `significance` (paired randomization test
+against a baseline) and `parity` (same tokens in Rust and Python?). See docs/formats.md.
 """
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -143,6 +144,58 @@ def compare_runs(path_a: Path, path_b: Path, k: int = K) -> dict[str, Any]:
     }
 
 
+def paired_randomization_test(
+    baseline: np.ndarray, system: np.ndarray, permutations: int = 10_000, seed: int = 0
+) -> float:
+    """Two-sided p-value that the mean per-query difference is zero.
+
+    Randomly flips the sign of each query's difference; seeded so reruns agree.
+    """
+    diffs = system - baseline
+    observed = abs(diffs.mean())
+    signs = np.random.default_rng(seed).choice([-1.0, 1.0], size=(permutations, len(diffs)))
+    extreme = np.count_nonzero(np.abs((signs * diffs).mean(axis=1)) >= observed - 1e-12)
+    return (extreme + 1) / (permutations + 1)
+
+
+def significance(
+    per_query_path: Path, baseline: str, out_path: Path | None = None
+) -> list[dict[str, Any]]:
+    """Compare every system in per_query.csv against `baseline`, per metric.
+
+    Writes significance.csv when out_path is given.
+    """
+    with per_query_path.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    by_system: dict[str, dict[str, dict[str, float]]] = {}
+    for row in rows:
+        by_system.setdefault(row["system"], {})[row["query_id"]] = row
+    base = by_system[baseline]
+    query_ids = sorted(base)
+    results = []
+    for system, values in by_system.items():
+        if system == baseline:
+            continue
+        for metric in ("ndcg@10", "recall@10"):
+            a = np.array([float(base[q][metric]) for q in query_ids])
+            b = np.array([float(values[q][metric]) for q in query_ids])
+            results.append(
+                {
+                    "system": system,
+                    "baseline": baseline,
+                    "metric": metric,
+                    "mean_diff": round(float((b - a).mean()), 6),
+                    "wins": int((b > a).sum()),
+                    "losses": int((b < a).sum()),
+                    "ties": int((b == a).sum()),
+                    "p_value": round(paired_randomization_test(a, b), 4),
+                }
+            )
+    if out_path and results:
+        write_csv(out_path, results)
+    return results
+
+
 def tokenizer_parity(rust_tokens_path: Path, input_path: Path) -> list[dict[str, Any]]:
     """Return every row where Rust and Python tokens differ (empty list = parity)."""
     rust = {row["id"]: row["tokens"] for row in read_jsonl(rust_tokens_path)}
@@ -172,6 +225,10 @@ def main() -> None:
     compare.add_argument("--a", type=Path, required=True)
     compare.add_argument("--b", type=Path, required=True)
 
+    sig = sub.add_parser("significance", help="paired randomization test vs a baseline")
+    sig.add_argument("--per-query", type=Path, required=True)
+    sig.add_argument("--baseline", default="rust-bm25")
+
     parity = sub.add_parser("parity", help="Rust vs Python tokenizer check")
     parity.add_argument("--rust-tokens", type=Path, required=True)
     parity.add_argument("--input", type=Path, required=True)
@@ -179,6 +236,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "score":
         for row in score_runs(args.runs, args.qrels, args.out_dir, args.split, args.run_id):
+            print(row)
+    elif args.command == "significance":
+        for row in significance(args.per_query, args.baseline):
             print(row)
     elif args.command == "compare":
         print(json.dumps(compare_runs(args.a, args.b), indent=2))

@@ -1,8 +1,8 @@
 """One command to build, run and evaluate BM25 (Rust and rank_bm25) on SciFact.
 
 Steps: prepare data if missing, build the Rust CLI in release mode, check
-tokenizer parity, run both systems, compare their scores, then write
-results.csv, per_query.csv, score_check.json and env.json to experiments/<name>/.
+tokenizer parity, run both systems (plus one proximity run per --alphas value),
+compare scores, then write results, per-query, significance and env files.
 """
 
 import argparse
@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from baseline import run_baseline
-from evaluate import compare_runs, score_runs, tokenizer_parity
+from evaluate import compare_runs, score_runs, significance, tokenizer_parity
 from ferrum import env
 from ferrum.files import DATA_DIR, EXPERIMENTS_DIR, REPO_ROOT, write_json
 from prepare_data import prepare
@@ -63,6 +63,10 @@ def main() -> None:
     parser.add_argument("--name", default="bm25-baseline", help="experiments/<name>/ output folder")
     parser.add_argument("--split", default="test", choices=["train", "test"])
     parser.add_argument("--k", type=int, default=100)
+    parser.add_argument(
+        "--alphas", type=float, nargs="*", default=[], help="proximity weights to run"
+    )
+    parser.add_argument("--window", type=int, default=5, help="proximity window, in tokens")
     args = parser.parse_args()
 
     dataset = DATA_DIR / "scifact"
@@ -98,6 +102,29 @@ def main() -> None:
         str(args.k),
     )
 
+    proximity_runs = []
+    for alpha in args.alphas:
+        system = f"rust-bm25-prox-a{alpha:g}"
+        step(f"running Rust BM25 + proximity (alpha={alpha:g}, window={args.window})")
+        proximity_runs.append(run_dir / f"{system}.jsonl")
+        rust(
+            "search",
+            "--corpus",
+            str(dataset / "corpus.jsonl"),
+            "--queries",
+            str(queries),
+            "--out",
+            str(proximity_runs[-1]),
+            "--k",
+            str(args.k),
+            "--proximity",
+            f"{alpha:g}",
+            "--window",
+            str(args.window),
+            "--system",
+            system,
+        )
+
     step("running rank_bm25 baseline")
     py_run = run_baseline(
         dataset / "corpus.jsonl", queries, run_dir / "py-rank-bm25.jsonl", k=args.k
@@ -109,12 +136,18 @@ def main() -> None:
     print(check, file=sys.stderr)
 
     step("evaluating")
-    rows = score_runs([rust_run, py_run], qrels, out_dir, args.split, run_id)
+    rows = score_runs([rust_run, py_run, *proximity_runs], qrels, out_dir, args.split, run_id)
+    sig_rows = significance(out_dir / "per_query.csv", "rust-bm25", out_dir / "significance.csv")
     write_json(out_dir / "env.json", environment)
 
     out_rel, runs_rel = out_dir.relative_to(REPO_ROOT), run_dir.relative_to(REPO_ROOT)
     print(f"\nresults written to {out_rel}/ (runs in {runs_rel}/)\n")
     print_table(rows)
+    if sig_rows:
+        print("\nversus rust-bm25 (paired randomization test, 10,000 permutations):\n")
+        print_table(sig_rows)
+        best = max(rows[2:], key=lambda row: row["ndcg@10"])
+        print(f"\nbest proximity run by nDCG@10 on {args.split}: {best['system']}")
 
 
 if __name__ == "__main__":

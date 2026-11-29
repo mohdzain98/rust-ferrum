@@ -26,6 +26,23 @@
 //!    and is summed in the order words were first seen in the corpus.
 //! 2. A query token that appears twice is counted twice.
 //! 3. The arithmetic is done in the same order as the Python code.
+//!
+//! # Positions
+//!
+//! The index also keeps where each word occurs in each document, for the
+//! proximity bonus in [`crate::proximity`]. They are stored *flat*, the same
+//! layout as `scipy.sparse.csr_matrix`: one long `positions` vector per word,
+//! plus `offsets` saying where each posting's slice starts and ends.
+//!
+//! ```text
+//! "a" in "a b a" (doc 0) and "a" (doc 2):
+//!   postings  = [(doc 0, tf 2), (doc 2, tf 1)]
+//!   positions = [0, 2, 0]
+//!   offsets   = [0, 2, 3]   → doc 0 uses positions[0..2], doc 2 uses positions[2..3]
+//! ```
+//!
+//! One big vector per word is much cheaper than a small `Vec` per posting:
+//! fewer allocations, and the numbers sit next to each other in memory.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -116,6 +133,22 @@ struct TermEntry {
     idf: f64,
     /// Sorted by `doc`, because documents are added in order.
     postings: Vec<Posting>,
+    /// Token positions of every posting, back to back, ascending within each posting.
+    positions: Vec<u32>,
+    /// `positions[offsets[i]..offsets[i + 1]]` belongs to `postings[i]`.
+    /// Always one longer than `postings`, starting with 0.
+    offsets: Vec<usize>,
+}
+
+impl TermEntry {
+    fn new() -> Self {
+        Self {
+            idf: 0.0,
+            postings: Vec::new(),
+            positions: Vec::new(),
+            offsets: vec![0],
+        }
+    }
 }
 
 /// A BM25 index over a fixed set of tokenized documents.
@@ -150,8 +183,9 @@ impl Bm25Index {
         let mut terms: Vec<TermEntry> = Vec::new();
         let mut doc_lens: Vec<u32> = Vec::with_capacity(docs.len());
         let mut total_len: u64 = 0;
-        // Reused for every document to avoid allocating a new map each time.
-        let mut doc_tf: HashMap<usize, u32> = HashMap::new();
+        // (term ID, position) for every token of the current document.
+        // Reused for every document to avoid allocating a new vector each time.
+        let mut doc_terms: Vec<(usize, u32)> = Vec::new();
 
         // `zip(0u32..)` pairs each document with its ID: 0, 1, 2, ...
         for (doc_tokens, doc_id) in docs.iter().zip(0u32..) {
@@ -162,8 +196,8 @@ impl Bm25Index {
             doc_lens.push(len);
             total_len += u64::from(len);
 
-            doc_tf.clear();
-            for token in doc_tokens {
+            doc_terms.clear();
+            for (token, position) in doc_tokens.iter().zip(0u32..) {
                 // Look up with a borrowed `&str` first; only clone the string
                 // when the word is new. Cloning on every token would be wasteful.
                 let term_id = match term_ids.get(token.as_str()) {
@@ -171,22 +205,31 @@ impl Bm25Index {
                     None => {
                         let id = terms.len();
                         term_ids.insert(token.clone(), id);
-                        terms.push(TermEntry {
-                            idf: 0.0,
-                            postings: Vec::new(),
-                        });
+                        terms.push(TermEntry::new());
                         id
                     }
                 };
-                *doc_tf.entry(term_id).or_insert(0) += 1;
+                doc_terms.push((term_id, position));
             }
-            // Iteration order of a HashMap is random, but that does not matter
-            // here: each word gets at most one posting per document, and
-            // documents are visited in increasing order, so every postings
+
+            // Sorting tuples compares the first field, then the second, like
+            // Python. Afterwards each word's positions are next to each other
+            // and in ascending order.
+            doc_terms.sort_unstable();
+            // `chunk_by` splits a slice into runs of "same group" items,
+            // like `itertools.groupby` in Python. Each run is one word.
+            for group in doc_terms.chunk_by(|a, b| a.0 == b.0) {
+                let entry = &mut terms[group[0].0];
+                // The group is no longer than the document, whose length fits in u32.
+                let tf = group.len() as u32;
+                entry.postings.push(Posting { doc: doc_id, tf });
+                entry
+                    .positions
+                    .extend(group.iter().map(|&(_, position)| position));
+                entry.offsets.push(entry.positions.len());
+            }
+            // Documents are visited in increasing order, so every postings
             // list stays sorted by `doc`.
-            for (&term_id, &tf) in &doc_tf {
-                terms[term_id].postings.push(Posting { doc: doc_id, tf });
-            }
         }
 
         let avgdl = if num_docs == 0 {
@@ -270,6 +313,43 @@ impl Bm25Index {
             .get(term)
             .map(|&id| self.terms[id].postings.as_slice())
     }
+
+    /// Positions of `term` in document `doc`, ascending, or `None` if it is not there.
+    pub fn positions(&self, term: &str, doc: u32) -> Option<&[u32]> {
+        let &term_id = self.term_ids.get(term)?;
+        self.positions_by_id(term_id, doc)
+    }
+
+    /// Total positions stored: one per token in the corpus.
+    pub fn num_positions(&self) -> usize {
+        self.terms.iter().map(|entry| entry.positions.len()).sum()
+    }
+
+    // `pub(crate)`: visible to other modules in this crate (proximity.rs),
+    // but not part of the public API. Python has no such level; it is like a
+    // leading underscore that the compiler actually enforces.
+
+    /// Numeric ID of `term`, or `None` if the word never appears.
+    pub(crate) fn term_id(&self, term: &str) -> Option<usize> {
+        self.term_ids.get(term).copied()
+    }
+
+    /// IDF of the word with this ID.
+    pub(crate) fn idf_by_id(&self, term_id: usize) -> f64 {
+        self.terms[term_id].idf
+    }
+
+    /// Positions of word `term_id` in document `doc`, or `None` if it is not there.
+    pub(crate) fn positions_by_id(&self, term_id: usize, doc: u32) -> Option<&[u32]> {
+        let entry = &self.terms[term_id];
+        // Postings are sorted by doc, so binary search finds it in O(log n),
+        // like Python's `bisect`. `.ok()?` turns "not found" into `None`.
+        let i = entry
+            .postings
+            .binary_search_by_key(&doc, |posting| posting.doc)
+            .ok()?;
+        Some(&entry.positions[entry.offsets[i]..entry.offsets[i + 1]])
+    }
 }
 
 /// Fills in the IDF of every term, using `rank_bm25`'s epsilon rule.
@@ -317,6 +397,18 @@ mod tests {
         );
         assert_eq!(index.postings("missing"), None);
         assert!((index.avgdl() - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn stores_positions_per_document() {
+        let index =
+            Bm25Index::build(&docs(&["a b a", "b c", "a"]), Bm25Params::default()).expect("build");
+        assert_eq!(index.positions("a", 0), Some(&[0, 2][..]));
+        assert_eq!(index.positions("a", 2), Some(&[0][..]));
+        assert_eq!(index.positions("b", 1), Some(&[0][..]));
+        assert_eq!(index.positions("a", 1), None);
+        assert_eq!(index.positions("missing", 0), None);
+        assert_eq!(index.num_positions(), 6);
     }
 
     #[test]

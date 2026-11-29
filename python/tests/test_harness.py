@@ -11,6 +11,7 @@ import unittest
 import numpy as np
 
 from baseline import top_k
+from evaluate import paired_randomization_test
 from ferrum.metrics import ndcg_at_k, recall_at_k
 from ferrum.tokenizer import tokenize
 
@@ -46,6 +47,23 @@ class MetricsTest(unittest.TestCase):
         expected = (1 / math.log2(3)) / 1.0
         self.assertAlmostEqual(ndcg_at_k(["x", "a"], {"a": 1}, 10), expected)
         self.assertEqual(ndcg_at_k(["x"], {"a": 1}, 10), 0.0)
+
+
+class SignificanceTest(unittest.TestCase):
+    """Paired randomization test sanity checks."""
+
+    def test_identical_systems_are_not_significant(self) -> None:
+        scores = np.linspace(0, 1, 50)
+        self.assertEqual(paired_randomization_test(scores, scores), 1.0)
+
+    def test_consistent_gain_is_significant(self) -> None:
+        baseline = np.linspace(0, 0.8, 50)
+        self.assertLess(paired_randomization_test(baseline, baseline + 0.1), 0.001)
+
+    def test_seeded_result_is_reproducible(self) -> None:
+        a = np.array([0.1, 0.5, 0.3, 0.9, 0.2])
+        b = np.array([0.2, 0.4, 0.35, 0.8, 0.3])
+        self.assertEqual(paired_randomization_test(a, b), paired_randomization_test(a, b))
 
 
 class TopKTest(unittest.TestCase):

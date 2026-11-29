@@ -74,7 +74,9 @@ query_id	doc_id	relevance
   "index_build_ms": 134.1
 }
 ```
-`system` names: `rust-bm25`, `rust-bm25-proximity`, `py-rank-bm25`. `index_build_ms` covers tokenizing the corpus and building the index, not reading the file. Hardware and git commit are recorded once per run by `run.py` in `env.json`, not by each system.
+Runs with the proximity twist add `"proximity": {"alpha": 0.5, "window": 5, "candidates": 100}` inside `params`; plain runs have no `proximity` key.
+
+`system` names: `rust-bm25`, `py-rank-bm25`, and `rust-bm25-proximity` (CLI default) or `rust-bm25-prox-a<ALPHA>` (set by `run.py`, e.g. `rust-bm25-prox-a0.5`). `index_build_ms` covers tokenizing the corpus and building the index, not reading the file. Hardware and git commit are recorded once per run by `run.py` in `env.json`, not by each system.
 
 ## 4. Token dump (parity check)
 
@@ -82,7 +84,7 @@ query_id	doc_id	relevance
 ```json
 {"id": "4983", "tokens": ["microstructural", "development", "..."]}
 ```
-`python/evaluate.py --parity` tokenizes the same rows in Python and reports every mismatch.
+`python/evaluate.py parity` tokenizes the same rows in Python and reports every mismatch.
 
 ## 5. Results (written by `python/evaluate.py`, collected by `python/run.py`)
 
@@ -98,6 +100,12 @@ system,split,num_queries,recall@10,ndcg@10,latency_p50_us,latency_p95_us,index_b
 system,query_id,recall@10,ndcg@10
 ```
 
+`experiments/<crate>-<tweak>/significance.csv`, each system against `rust-bm25`, when there is more than one Rust system:
+```
+system,baseline,metric,mean_diff,wins,losses,ties,p_value
+```
+`p_value` is two-sided, from a paired randomization (sign-flip) test with 10,000 permutations and seed 0.
+
 `experiments/<crate>-<tweak>/env.json`: CPU, RAM, OS, `rustc --version`, Python version, package versions, git commit.
 
 Metric definitions:
@@ -110,9 +118,10 @@ Metric definitions:
 ```
 bm25 search   --corpus <PATH> --queries <PATH> --out <PATH>
               [--k 100] [--k1 1.5] [--b 0.75] [--epsilon 0.25]
-              [--system <NAME>]                # default: rust-bm25
+              [--proximity <ALPHA> [--window 5] [--candidates 100]]
+              [--system <NAME>]                # default: rust-bm25 or rust-bm25-proximity
 
-bm25 query    --corpus <PATH> [--k 10] <QUERY TEXT>
+bm25 query    --corpus <PATH> [--k 10] [--proximity <ALPHA> ...] <QUERY TEXT>
               # human-readable top-k to stdout: rank, score, doc_id, title
 
 bm25 tokenize --input <PATH> --out <PATH>
@@ -120,6 +129,6 @@ bm25 tokenize --input <PATH> --out <PATH>
 ```
 
 - `search` writes `<out>` and `<out stem>.meta.json`.
-- The proximity twist will add a `--proximity <ALPHA>` flag to `search` (milestone M9; not built yet).
+- `--proximity <ALPHA>` turns on the twist: the BM25 top `--candidates` are re-scored with `bm25 + ALPHA · bonus`, where the bonus sums `max(0, min(idf(a), idf(b))) / gap²` over pairs of distinct query words at most `--window` tokens apart. `--window` and `--candidates` require `--proximity`.
 - Progress and errors go to stderr; `query` results go to stdout.
 - Exit codes: `0` success, `1` runtime error (missing file, bad JSON), `2` bad arguments.

@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! bm25 search   --corpus P --queries P --out P [--k 100] [--k1 1.5] [--b 0.75] [--epsilon 0.25]
-//! bm25 query    --corpus P [--k 10] query words...
+//!               [--proximity ALPHA [--window 5] [--candidates 100]] [--system NAME]
+//! bm25 query    --corpus P [--k 10] [--proximity ALPHA ...] query words...
 //! bm25 tokenize --input P --out P
 //! ```
 //!
@@ -15,8 +16,9 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Args, Parser, Subcommand};
-use ferrum_ir_bm25::run_file::{MetaParams, RunHit, RunLine, RunMeta, TokenLine};
-use ferrum_ir_bm25::{Bm25Index, Bm25Params};
+use ferrum_ir_bm25::proximity::{DEFAULT_CANDIDATES, DEFAULT_WINDOW};
+use ferrum_ir_bm25::run_file::{MetaParams, MetaProximity, RunHit, RunLine, RunMeta, TokenLine};
+use ferrum_ir_bm25::{Bm25Error, Bm25Index, Bm25Params, Hit, ProximityParams};
 use ferrum_ir_common::beir::{Document, load_corpus, load_queries, read_jsonl};
 use ferrum_ir_common::tokenizer::{TOKENIZER_NAME, tokenize};
 
@@ -69,6 +71,38 @@ impl ParamArgs {
     }
 }
 
+/// The proximity twist, shared by `search` and `query`. Off unless `--proximity` is given.
+#[derive(Args)]
+struct ProximityArgs {
+    /// Weight of the word-proximity bonus (enables the twist).
+    #[arg(long, value_name = "ALPHA")]
+    proximity: Option<f64>,
+    /// Largest gap, in tokens, between two query words that earns a bonus.
+    #[arg(long, default_value_t = DEFAULT_WINDOW, requires = "proximity")]
+    window: u32,
+    /// How many BM25 results are re-scored with the bonus.
+    #[arg(long, default_value_t = DEFAULT_CANDIDATES, requires = "proximity")]
+    candidates: usize,
+}
+
+impl ProximityArgs {
+    /// `None` when the twist is off. `Option::map` runs the closure only for `Some`.
+    fn to_params(&self) -> Option<ProximityParams> {
+        self.proximity.map(|alpha| ProximityParams {
+            alpha,
+            window: self.window,
+            candidates: self.candidates,
+        })
+    }
+
+    fn validate(&self) -> Result<(), Bm25Error> {
+        match self.to_params() {
+            Some(params) => params.validate(),
+            None => Ok(()),
+        }
+    }
+}
+
 #[derive(Args)]
 struct SearchArgs {
     /// corpus.jsonl
@@ -83,11 +117,13 @@ struct SearchArgs {
     /// Number of hits to keep per query.
     #[arg(long, default_value_t = 100)]
     k: usize,
-    /// System name written into the metadata.
-    #[arg(long, default_value = "rust-bm25")]
-    system: String,
+    /// System name written into the metadata [default: rust-bm25, or rust-bm25-proximity].
+    #[arg(long)]
+    system: Option<String>,
     #[command(flatten)]
     params: ParamArgs,
+    #[command(flatten)]
+    proximity: ProximityArgs,
 }
 
 #[derive(Args)]
@@ -100,6 +136,8 @@ struct QueryArgs {
     k: usize,
     #[command(flatten)]
     params: ParamArgs,
+    #[command(flatten)]
+    proximity: ProximityArgs,
     /// Query text; quotes are optional.
     #[arg(required = true)]
     query: Vec<String>,
@@ -119,14 +157,18 @@ fn main() -> ExitCode {
     // On bad arguments clap prints help and exits with code 2 by itself.
     let cli = Cli::parse();
 
-    // Invalid BM25 parameters are also bad arguments: exit 2.
-    let params = match &cli.command {
-        Command::Search(args) => Some(&args.params),
-        Command::Query(args) => Some(&args.params),
+    // Invalid BM25 or proximity parameters are also bad arguments: exit 2.
+    let checked = match &cli.command {
+        Command::Search(args) => Some((&args.params, &args.proximity)),
+        Command::Query(args) => Some((&args.params, &args.proximity)),
         Command::Tokenize(_) => None,
     };
-    if let Some(params) = params
-        && let Err(err) = params.to_params().validate()
+    if let Some((params, proximity)) = checked
+        // `and_then` runs the second check only if the first passed.
+        && let Err(err) = params
+            .to_params()
+            .validate()
+            .and_then(|()| proximity.validate())
     {
         eprintln!("error: {err}");
         return ExitCode::from(2);
@@ -155,15 +197,17 @@ fn run_search(args: &SearchArgs) -> AppResult {
     let index = build_index(&docs, args.params.to_params())?;
     let index_build_ms = started.elapsed().as_secs_f64() * 1e3;
     eprintln!(
-        "indexed {} terms in {index_build_ms:.1} ms",
-        index.num_terms()
+        "indexed {} terms, {} positions in {index_build_ms:.1} ms",
+        index.num_terms(),
+        index.num_positions()
     );
+    let proximity = args.proximity.to_params();
 
     let mut out = create_file(&args.out)?;
     for query in &queries {
         // Timed region = tokenize + score + top-k, the same as python/baseline.py.
         let started = Instant::now();
-        let hits = index.search(&tokenize(&query.text), args.k);
+        let hits = search(&index, &tokenize(&query.text), args.k, proximity.as_ref());
         let latency_us = started.elapsed().as_secs_f64() * 1e6;
 
         let line = RunLine {
@@ -184,14 +228,27 @@ fn run_search(args: &SearchArgs) -> AppResult {
     }
     out.flush()?;
 
+    let default_system = match proximity {
+        Some(_) => "rust-bm25-proximity",
+        None => "rust-bm25",
+    };
     let meta = RunMeta {
-        system: args.system.clone(),
+        // `unwrap_or_else` uses the given name, or computes the default if none was given.
+        system: args
+            .system
+            .clone()
+            .unwrap_or_else(|| default_system.to_string()),
         tokenizer: TOKENIZER_NAME.to_string(),
         params: MetaParams {
             k1: args.params.k1,
             b: args.params.b,
             epsilon: args.params.epsilon,
             k: args.k,
+            proximity: proximity.map(|p| MetaProximity {
+                alpha: p.alpha,
+                window: p.window,
+                candidates: p.candidates,
+            }),
         },
         corpus: args.corpus.display().to_string(),
         queries: args.queries.display().to_string(),
@@ -214,7 +271,8 @@ fn run_query(args: &QueryArgs) -> AppResult {
     let docs = load_corpus(&args.corpus)?;
     let index = build_index(&docs, args.params.to_params())?;
     let query = args.query.join(" ");
-    let hits = index.search(&tokenize(&query), args.k);
+    let proximity = args.proximity.to_params();
+    let hits = search(&index, &tokenize(&query), args.k, proximity.as_ref());
 
     if hits.is_empty() {
         println!("no matches for {query:?}");
@@ -247,6 +305,22 @@ fn run_tokenize(args: &TokenizeArgs) -> AppResult {
         args.out.display()
     );
     Ok(())
+}
+
+/// Plain BM25, or BM25 plus the proximity bonus when `proximity` is `Some`.
+///
+/// `Option<&ProximityParams>` borrows the settings if there are any;
+/// `Option::as_ref` at the call site turns `&Option<T>` into `Option<&T>`.
+fn search(
+    index: &Bm25Index,
+    query: &[String],
+    k: usize,
+    proximity: Option<&ProximityParams>,
+) -> Vec<Hit> {
+    match proximity {
+        Some(params) => index.search_with_proximity(query, k, params),
+        None => index.search(query, k),
+    }
 }
 
 /// Tokenizes every document and builds the index.
