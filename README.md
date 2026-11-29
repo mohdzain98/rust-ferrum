@@ -30,6 +30,14 @@ BEIR SciFact test (300 queries), Apple M1, release build. [Details](experiments/
 
 Rust scores are bit-identical to `rank_bm25` on every query.
 
+| Speed | Python `rank_bm25` | Rust BM25 | Rust is faster by |
+|-------|-------------------:|----------:|------------------:|
+| p50 query latency | 11.00 ms | 0.039 ms | 282.16× |
+| p95 query latency | 21.99 ms | 0.069 ms | 320.49× |
+| Index build | 440.5 ms | 138.2 ms | 3.19× |
+
+Single run each, same machine and data (run `20261129T105943Z`). Most of the query gap is algorithmic. `rank_bm25` scores every document for every query word, while the inverted index only visits documents that contain the word. So this compares the two implementations, not the two languages in general.
+
 ## Layout
 
 ```
