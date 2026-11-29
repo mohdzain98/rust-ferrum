@@ -1,0 +1,9 @@
+{
+  "a": "rust-bm25.jsonl",
+  "b": "py-rank-bm25.jsonl",
+  "num_queries": 809,
+  "max_abs_score_diff": 0.0,
+  "max_rel_score_diff": 0.0,
+  "identical_top10_fraction": 1.0,
+  "mean_top10_overlap": 1.0
+}

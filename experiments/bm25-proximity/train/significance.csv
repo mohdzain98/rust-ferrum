@@ -1,0 +1,15 @@
+system,baseline,metric,mean_diff,wins,losses,ties,p_value
+py-rank-bm25,rust-bm25,ndcg@10,0.0,0,0,809,1.0
+py-rank-bm25,rust-bm25,recall@10,0.0,0,0,809,1.0
+rust-bm25-prox-a0.05,rust-bm25,ndcg@10,0.001252,12,14,783,0.2652
+rust-bm25-prox-a0.05,rust-bm25,recall@10,0.0,0,0,809,1.0
+rust-bm25-prox-a0.1,rust-bm25,ndcg@10,0.000628,23,24,762,0.6721
+rust-bm25-prox-a0.1,rust-bm25,recall@10,-0.001648,0,2,807,0.5031
+rust-bm25-prox-a0.2,rust-bm25,ndcg@10,0.000496,40,40,729,0.8128
+rust-bm25-prox-a0.2,rust-bm25,recall@10,-0.00412,2,6,801,0.295
+rust-bm25-prox-a0.5,rust-bm25,ndcg@10,-0.005979,56,81,672,0.075
+rust-bm25-prox-a0.5,rust-bm25,recall@10,-0.009477,4,14,791,0.0355
+rust-bm25-prox-a1,rust-bm25,ndcg@10,-0.014109,70,120,619,0.0028
+rust-bm25-prox-a1,rust-bm25,recall@10,-0.018129,9,26,774,0.0054
+rust-bm25-prox-a2,rust-bm25,ndcg@10,-0.036616,72,159,578,0.0001
+rust-bm25-prox-a2,rust-bm25,recall@10,-0.036877,8,42,759,0.0001

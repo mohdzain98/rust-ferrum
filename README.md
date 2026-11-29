@@ -38,7 +38,7 @@ Rust scores are bit-identical to `rank_bm25` on every query.
 
 Single run each, same machine and data (run `20261129T105943Z`). Most of the query gap is algorithmic. `rank_bm25` scores every document for every query word, while the inverted index only visits documents that contain the word. So this compares the two implementations, not the two languages in general.
 
-**Twist that failed:** a word-proximity bonus (tuned on train) gave +0.0006 nDCG@10 on test (p = 0.69) at 2.4× the latency. [Write-up](experiments/bm25-proximity/notes.md).
+**Twist that failed:** a word-proximity bonus (tuned on train) gave +0.0006 nDCG@10 on test (p = 0.69) at 2.2× the median latency. [Write-up](experiments/bm25-proximity/notes.md).
 
 ## Layout
 

@@ -1,0 +1,4 @@
+system,split,num_queries,recall@10,ndcg@10,latency_p50_us,latency_p95_us,index_build_ms,run_id
+rust-bm25,test,300,0.774,0.6519,44.2,171.7,130.0,20261129T111740Z
+py-rank-bm25,test,300,0.774,0.6519,10248.5,20082.2,429.7,20261129T111740Z
+rust-bm25-prox-a0.05,test,300,0.774,0.6525,97.0,213.4,126.9,20261129T111740Z

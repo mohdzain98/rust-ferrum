@@ -43,12 +43,14 @@ SciFact test, 300 queries, Apple M1, release build. Details: [baseline](../../ex
 
 Scores are identical to `rank_bm25` (max difference 0.0).
 
-Proximity twist, α = 0.05 chosen on train (run `20261129T111415Z`, uncommitted code; to be re-run):
+Proximity twist, α = 0.05 chosen on train (run `20261129T111740Z`, commit `6ea14ca`):
 
 | System | recall@10 | nDCG@10 | p50 latency | p95 latency |
 |--------|-----------|---------|-------------|-------------|
-| rust-bm25 | 0.7740 | 0.6519 | 38.8 µs | 68.4 µs |
-| rust-bm25-prox-a0.05 | 0.7740 | 0.6525 | 94.8 µs | 217.5 µs |
+| rust-bm25 | 0.7740 | 0.6519 | 44.2 µs | 171.7 µs* |
+| rust-bm25-prox-a0.05 | 0.7740 | 0.6525 | 97.0 µs | 213.4 µs |
+
+\* Outlier: other plain-BM25 runs had p95 64.7–70.3 µs. Single runs; see the notes.
 
 ```sh
 cargo run --release -p ferrum-ir-bm25 -- query --corpus data/scifact/corpus.jsonl --proximity 0.05 "vitamin D and bone density"
@@ -56,7 +58,7 @@ cargo run --release -p ferrum-ir-bm25 -- query --corpus data/scifact/corpus.json
 
 ## What failed
 
-- **The proximity bonus.** +0.0006 nDCG@10 on test (p = 0.69, 290 of 300 queries unchanged) for 2.4× the median latency. On train, every α ≥ 0.5 was worse than plain BM25, significantly so from α = 1. The leading hypothesis is that the bonus is not length-normalised and favours long abstracts. See [notes](../../experiments/bm25-proximity/notes.md).
+- **The proximity bonus.** +0.0006 nDCG@10 on test (p = 0.69, 290 of 300 queries unchanged) for 2.2× the median latency. On train, every α ≥ 0.5 was worse than plain BM25, significantly so from α = 1. The leading hypothesis is that the bonus is not length-normalised and favours long abstracts. See [notes](../../experiments/bm25-proximity/notes.md).
 
 ## What was learned
 

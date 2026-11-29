@@ -1,0 +1,5 @@
+system,baseline,metric,mean_diff,wins,losses,ties,p_value
+py-rank-bm25,rust-bm25,ndcg@10,0.0,0,0,300,1.0
+py-rank-bm25,rust-bm25,recall@10,0.0,0,0,300,1.0
+rust-bm25-prox-a0.05,rust-bm25,ndcg@10,0.000564,6,4,290,0.6911
+rust-bm25-prox-a0.05,rust-bm25,recall@10,0.0,0,0,300,1.0
