@@ -60,7 +60,9 @@ def _package_version(name: str) -> str | None:
 
 def capture(repo_root: Path) -> dict[str, Any]:
     """Collect hardware, OS, toolchain and git details for env.json."""
-    status = _command(["git", "status", "--porcelain"], cwd=repo_root)
+    status = _command(  # tracked files only: run outputs must not mark the tree dirty
+        ["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo_root
+    )
     return {
         "cpu": _cpu(),
         "cpu_cores": (

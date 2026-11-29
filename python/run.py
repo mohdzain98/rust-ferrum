@@ -72,6 +72,7 @@ def main() -> None:
     run_dir = DATA_DIR / "runs" / run_id
     out_dir = EXPERIMENTS_DIR / args.name
     run_dir.mkdir(parents=True, exist_ok=True)
+    environment = env.capture(REPO_ROOT)  # before any output is written
 
     if not (dataset / "manifest.json").exists():
         step("preparing SciFact")
@@ -109,7 +110,7 @@ def main() -> None:
 
     step("evaluating")
     rows = score_runs([rust_run, py_run], qrels, out_dir, args.split, run_id)
-    write_json(out_dir / "env.json", env.capture(REPO_ROOT))
+    write_json(out_dir / "env.json", environment)
 
     out_rel, runs_rel = out_dir.relative_to(REPO_ROOT), run_dir.relative_to(REPO_ROOT)
     print(f"\nresults written to {out_rel}/ (runs in {runs_rel}/)\n")
