@@ -1,0 +1,17 @@
+# Build output
+/target/
+
+# Datasets and model files stay out of git
+/data/
+*.bin
+*.vec
+*.npy
+
+# Python helpers used for cross-checks
+__pycache__/
+.venv/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
