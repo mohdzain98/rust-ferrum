@@ -36,7 +36,7 @@ Rust scores are bit-identical to `rank_bm25` on every query.
 | p95 query latency | 21.99 ms | 0.069 ms | 320.49× |
 | Index build | 440.5 ms | 138.2 ms | 3.19× |
 
-Single run each, same machine and data (run `20261129T105943Z`). Most of the query gap is algorithmic. `rank_bm25` scores every document for every query word, while the inverted index only visits documents that contain the word. So this compares the two implementations, not the two languages in general.
+Single run each, same machine and data (run `20261129T105943Z`). Most of the query gap is algorithmic. `rank_bm25` scores every document for every query word, while the inverted index only visits documents that contain the word. Criterion benchmarks confirm this. The same exhaustive method written in Rust takes 2.48 ms per query, against 40.3 µs for the inverted index (62× slower). So this compares the two implementations, not the two languages in general. [Benchmarks](crates/bm25/README.md#benchmarks-criterion).
 
 **Twist that failed:** a word-proximity bonus (tuned on train) gave +0.0006 nDCG@10 on test (p = 0.69) at 2.2× the median latency. [Write-up](experiments/bm25-proximity/notes.md).
 
@@ -68,6 +68,7 @@ Requires Rust 1.85 or newer (edition 2024) and Python 3.11 or newer.
 make setup    # python/.venv, requirements, git hooks (format + lint on commit, tests on push)
 make check    # fmt, clippy -D warnings, ruff, all Rust and Python tests
 make run      # download SciFact if needed, run Rust BM25 and rank_bm25, write experiments/bm25-baseline/
+make bench    # criterion benchmarks (release), ~75 s
 make query Q="vitamin D and bone density"
 make          # list every command
 ```

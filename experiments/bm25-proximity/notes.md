@@ -57,7 +57,7 @@ nDCG@10 difference +0.0006, p = 0.69, 6 wins / 4 losses / 290 ties. Recall@10 id
 
 ## Costs
 
-- **Latency:** p50 2.2× slower than plain BM25 (97.0 vs 44.2 µs), from re-scoring 100 candidates with a binary search per query word per candidate. The plain-BM25 p95 of 171.7 µs in this run is an outlier: the other five plain-BM25 runs today had p95 64.7–70.3 µs. Against those, the proximity p95 (203–217 µs in every run) is about 3× slower. These are single runs, not a statistical benchmark.
+- **Latency:** p50 2.2× slower than plain BM25 (97.0 vs 44.2 µs), from re-scoring 100 candidates with a binary search per query word per candidate. The plain-BM25 p95 of 171.7 µs in this run is an outlier: the other five plain-BM25 runs today had p95 64.7–70.3 µs. Against those, the proximity p95 (203–217 µs in every run) is about 3× slower. These are single runs. The criterion benchmark (`make bench`, repeated with confidence intervals) gives a mean of 108.9 µs per query with the twist against 40.3 µs without, 2.7× slower. See `crates/bm25/README.md`.
 - **Memory:** 1,167,874 positions × 4 bytes = 4.7 MB, plus one offset per posting.
 - **Index build:** 127–144 ms across today's runs, against 134–138 ms before positions were stored. The difference is within run-to-run noise.
 

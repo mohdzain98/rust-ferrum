@@ -56,6 +56,26 @@ Proximity twist, α = 0.05 chosen on train (run `20261129T111740Z`, commit `6ea1
 cargo run --release -p ferrum-ir-bm25 -- query --corpus data/scifact/corpus.jsonl --proximity 0.05 "vitamin D and bone density"
 ```
 
+## Benchmarks (criterion)
+
+`make bench` runs `benches/search.rs`: all 300 SciFact test queries per iteration (tokenize + score + top 100), repeated with confidence intervals. Apple M1, release build, library code at commit `256bdbd`. A full run takes about 75 s.
+
+| Benchmark | Time per iteration [95% CI] | Mean per query | vs inverted index |
+|-----------|-----------------------------|----------------|-------------------|
+| Exhaustive, rank_bm25-style (simple baseline) | 745.2 ms [719.6, 770.7] | 2,484 µs | 61.7× slower |
+| Inverted index | 12.08 ms [11.95, 12.22] | 40.3 µs | — |
+| Inverted index + proximity (α = 0.05) | 32.67 ms [32.07, 33.50] | 108.9 µs | 2.7× slower |
+
+| Index build | Time [95% CI] |
+|-------------|---------------|
+| Tokenize + build | 125.9 ms [123.1, 129.4] |
+| Build only (pre-tokenized) | 64.4 ms [64.1, 64.7] |
+
+- **Exhaustive** is the simple baseline. It uses the same formula, in Rust, but visits every document for every query word, as Python `rank_bm25` does. Before timing, the bench checks it returns exactly the same top 100 as the index on every query.
+- The inverted index is ~62× faster than exhaustive scoring in the same language. Most of the gap to Python is therefore the algorithm, not the language.
+- Tokenizing is about half the index build time.
+- The proximity twist costs 2.7× in mean query time. That is close to the 2.2× median from the single `run.py` pass.
+
 ## What failed
 
 - **The proximity bonus.** +0.0006 nDCG@10 on test (p = 0.69, 290 of 300 queries unchanged) for 2.2× the median latency. On train, every α ≥ 0.5 was worse than plain BM25, significantly so from α = 1. The leading hypothesis is that the bonus is not length-normalised and favours long abstracts. See [notes](../../experiments/bm25-proximity/notes.md).

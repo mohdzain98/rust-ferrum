@@ -13,7 +13,7 @@ WINDOW  ?= 5
 Q       ?= vitamin D and bone density
 
 .DEFAULT_GOAL := help
-.PHONY: help setup hooks fmt fmt-check lint test test-rust test-py check pre-commit data run query build clean
+.PHONY: help setup hooks fmt fmt-check lint test test-rust test-py check pre-commit data run bench query build clean
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ data: ## Download SciFact into data/scifact/
 
 run: ## Build, run Rust + rank_bm25 (+ proximity), write experiments/$(NAME)/ (NAME= SPLIT= ALPHAS= WINDOW=)
 	cd python && .venv/bin/python run.py --name $(NAME) --split $(SPLIT) --window $(WINDOW) $(if $(ALPHAS),--alphas $(ALPHAS))
+
+bench: ## Criterion benchmarks on SciFact (release; needs `make data`)
+	cargo bench -p ferrum-ir-bm25
 
 query: ## One BM25 query on SciFact: make query Q="your words"
 	cargo run --release -q -p ferrum-ir-bm25 -- query --corpus $(CORPUS) $(Q)
