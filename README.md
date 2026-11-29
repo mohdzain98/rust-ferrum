@@ -25,8 +25,8 @@ BEIR SciFact test (300 queries), Apple M1, release build. [Details](experiments/
 
 | System | nDCG@10 | recall@10 | p50 query latency |
 |--------|---------|-----------|-------------------|
-| Rust BM25 (this repo) | 0.6519 | 0.7740 | 39.4 µs |
-| Python `rank_bm25` | 0.6519 | 0.7740 | 10,082.9 µs |
+| Rust BM25 (this repo) | 0.6519 | 0.7740 | 39.0 µs |
+| Python `rank_bm25` | 0.6519 | 0.7740 | 11,004.1 µs |
 
 Rust scores are bit-identical to `rank_bm25` on every query.
 

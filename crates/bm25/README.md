@@ -37,8 +37,8 @@ SciFact test, 300 queries, Apple M1, release build ([details](../../experiments/
 
 | System | recall@10 | nDCG@10 | p50 latency | p95 latency | Index build |
 |--------|-----------|---------|-------------|-------------|-------------|
-| rust-bm25 | 0.7740 | 0.6519 | 39.4 µs | 70.3 µs | 134.1 ms |
-| py-rank-bm25 | 0.7740 | 0.6519 | 10,082.9 µs | 20,416.0 µs | 447.6 ms |
+| rust-bm25 | 0.7740 | 0.6519 | 39.0 µs | 68.6 µs | 138.2 ms |
+| py-rank-bm25 | 0.7740 | 0.6519 | 11,004.1 µs | 21,985.5 µs | 440.5 ms |
 
 Scores are identical to `rank_bm25` (max difference 0.0). The proximity twist is not built yet.
 
