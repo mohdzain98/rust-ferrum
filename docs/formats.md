@@ -187,6 +187,9 @@ As section 3, with these extra fields per line:
   - `p50_ms`/`p95_ms` use each query's median over passes. The `*_pass_min/max_ms` columns are the lowest and highest p50 and p95 computed separately for each timed pass, i.e. the pass-to-pass spread.
 - `per_query.csv`: `system,query_id,ndcg@10,recall@10`.
 - `significance.csv`: `system,baseline,metric,mean_diff,wins,losses,ties,p_value,p_holm`. The baseline is `ours`, with Holm–Bonferroni correction across systems per metric.
-- `score_check.csv`: agreement per system with each reference, `rank-bm25` (Okapi) and `bm25s` (Lucene): `system,reference,max_abs_score_diff,identical_top10_fraction`.
+- `score_check.csv`: agreement per system with each reference, `rank-bm25` (Okapi) and `bm25s` (Lucene): `system,reference,score_divided_by,max_abs_score_diff,identical_top10_fraction`. Tantivy's scores are divided by 2.2 = 1 + k1 before comparing.
+- `tantivy_check.csv` (only when Tantivy runs): one row per query, written by `compare/rust` `tantivy-check`: `query_id,tantivy_top10,quantized_top10,exact_top10,max_abs_tantivy_vs_quantized,top100_identical_to_exhaustive,top100_same_set_as_exhaustive`. `quantized`/`exact` are exhaustive recomputations of Tantivy's formula with fieldnorm-quantized and with true document lengths; top-10 lists are space-separated doc IDs in trec_eval order.
+- `tantivy_check_summary.json`: totals of the above, plus how many queries' top 10 differs from bm25s and how many of those differences are explained by quantization.
+- Folders: `<mode>/` at k1 = 1.5, b = 0.75; `<mode>-k<k1>-b<b>/` otherwise (e.g. `matched-k1.2-b0.75/`).
 - `status.csv`: `system,match,status,seconds,projected_seconds,git_commit,git_dirty,error`. `projected_seconds` comes from a 5-query probe run before each timing run; a system whose single timed pass is projected over 2 h is recorded as `timeout` without running.
 - `env.json`: as section 5, plus every runtime's version.

@@ -8,6 +8,7 @@ or add systems to it; each system records the git commit it ran on.
 """
 
 import argparse
+import csv
 import json
 import os
 import platform
@@ -24,8 +25,10 @@ from typing import Any
 import numpy as np
 
 from evaluate import (
+    apply_ranking_rules,
     comparison_significance,
     load_run,
+    ranked_ids,
     score_agreement,
     score_comparison_run,
 )
@@ -83,6 +86,8 @@ SYSTEMS = [
     System("bm25-crate", (str(RUST_BIN), "--library", "bm25"), "variant"),
     System("bm25x", (str(RUST_BIN), "--library", "bm25x"), "approximate"),
     System("bm25x-1thread", (str(RUST_BIN), "--library", "bm25x1thread"), "approximate"),
+    # Tantivy fixes k1 = 1.2, b = 0.75: only runs in matched-k1.2-b0.75 (plan section 9).
+    System("tantivy", (str(RUST_BIN), "--library", "tantivy"), "variant"),
     System(
         "rank-bm25",
         (str(PY), str(PY_ADAPTER), "--library", "rank-bm25"),
@@ -353,6 +358,73 @@ def resume_record(system: System, saved: dict[str, Any] | None, out: Path) -> di
     return None
 
 
+TANTIVY_SCALE = 2.2  # Tantivy keeps (1 + k1) = 2.2 in its scores; bm25s/Lucene do not
+TANTIVY_CHECK_BIN = REPO_ROOT / "compare" / "rust" / "target" / "release" / "tantivy-check"
+
+
+def check_tantivy(
+    runs: dict[str, dict[str, dict[str, Any]]], out_dir: Path, args: argparse.Namespace
+) -> None:
+    """Run tantivy-check and explain every top-10 difference between Tantivy and bm25s.
+
+    Writes tantivy_check.csv (per query) and tantivy_check_summary.json to out_dir.
+    """
+    corpus = DATA_DIR / "compare" / args.dataset / "tokens.corpus.jsonl"
+    queries = DATA_DIR / "compare" / args.dataset / f"tokens.queries.{args.split}.jsonl"
+    check_csv = out_dir / "tantivy_check.csv"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    done = subprocess.run(
+        [
+            str(TANTIVY_CHECK_BIN),
+            "--corpus",
+            str(corpus),
+            "--queries",
+            str(queries),
+            "--out",
+            str(check_csv),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    log(f"tantivy-check: {done.stderr.strip()}")
+    with check_csv.open(encoding="utf-8", newline="") as f:
+        rows = {row["query_id"]: row for row in csv.DictReader(f)}
+    summary: dict[str, Any] = {
+        "queries": len(rows),
+        "max_abs_tantivy_vs_quantized_recompute": max(
+            float(r["max_abs_tantivy_vs_quantized"]) for r in rows.values()
+        ),
+        "top100_identical_to_exhaustive": sum(
+            r["top100_identical_to_exhaustive"] == "true" for r in rows.values()
+        ),
+        "top100_same_set_as_exhaustive": sum(
+            r["top100_same_set_as_exhaustive"] == "true" for r in rows.values()
+        ),
+    }
+    if "bm25s" in runs:
+        differ = explained = exact_matches_bm25s = 0
+        for query_id, row in rows.items():
+            scores, _, _ = apply_ranking_rules(
+                query_id, runs["bm25s"].get(query_id, {}).get("hits", [])
+            )
+            bm25s_top10 = ranked_ids(scores)[:10]
+            exact_matches_bm25s += row["exact_top10"].split() == bm25s_top10
+            if row["tantivy_top10"].split() != bm25s_top10:
+                differ += 1
+                # Explained: Tantivy = quantized recompute, and exact-length recompute = bm25s.
+                explained += (
+                    row["tantivy_top10"] == row["quantized_top10"]
+                    and row["exact_top10"].split() == bm25s_top10
+                )
+        summary.update(
+            top10_differs_from_bm25s=differ,
+            top10_differences_explained_by_quantization=explained,
+            exact_length_recompute_top10_equals_bm25s=exact_matches_bm25s,
+        )
+    write_json(out_dir / "tantivy_check_summary.json", summary)
+
+
 def runtime_versions() -> dict[str, str]:
     """Versions of every runtime involved, from the tools themselves."""
 
@@ -379,7 +451,7 @@ def summarise(
 ) -> None:
     """Score every finished run and write the result files."""
     qrels = read_qrels(DATA_DIR / args.dataset / f"qrels.{args.split}.tsv")
-    out_dir = EXPERIMENTS_DIR / "bm25-compare" / args.dataset / args.mode
+    out_dir = EXPERIMENTS_DIR / "bm25-compare" / args.dataset / args.label
     per_query: dict[str, dict[str, dict[str, float]]] = {}
     runs: dict[str, dict[str, dict[str, Any]]] = {}
     rows = []
@@ -459,12 +531,21 @@ def summarise(
     if "ours" in per_query:
         write_csv(out_dir / "significance.csv", comparison_significance(per_query, "ours"))
     # Okapi-epsilon libraries are checked against rank_bm25; Lucene ones against bm25s.
+    if "tantivy" in runs:
+        check_tantivy(runs, out_dir, args)
     references = [ref for ref in ("rank-bm25", "bm25s") if ref in runs]
     if references:
         write_csv(
             out_dir / "score_check.csv",
             [
-                {"system": s, "reference": ref, **score_agreement(run, runs[ref])}
+                {
+                    "system": s,
+                    "reference": ref,
+                    "score_divided_by": TANTIVY_SCALE if s == "tantivy" else 1,
+                    **score_agreement(
+                        run, runs[ref], scale=TANTIVY_SCALE if s == "tantivy" else 1.0
+                    ),
+                }
                 for ref in references
                 for s, run in runs.items()
             ],
@@ -495,6 +576,8 @@ def summarise(
             "runtimes": runtime_versions(),
             "run_id": args.run_id,
             "single_thread_env": SINGLE_THREAD_ENV,
+            "k1": args.k1,
+            "b": args.b,
             "timed_passes": args.timed_passes,
             "build_repeats": args.build_repeats,
             "memory_repeats": MEMORY_REPEATS,
@@ -512,6 +595,8 @@ def main() -> None:
         choices=["scifact", "nfcorpus", "fiqa", "arguana"],
     )
     parser.add_argument("--mode", default="matched", choices=["matched"])
+    parser.add_argument("--k1", type=float, default=1.5)
+    parser.add_argument("--b", type=float, default=0.75)
     parser.add_argument("--split", default="test")
     parser.add_argument("--systems", nargs="*", help="subset of systems (default: all)")
     parser.add_argument("--timed-passes", type=int, default=5)
@@ -520,7 +605,11 @@ def main() -> None:
     parser.add_argument("--redo", nargs="*", default=[], help="with --resume: rerun these systems")
     args = parser.parse_args()
     args.run_id = args.resume or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    run_dir = CACHE_DIR / args.dataset / args.mode / "runs" / args.run_id
+    # Output folder: "matched" at the stage-1 setting, else e.g. "matched-k1.2-b0.75".
+    args.label = (
+        args.mode if (args.k1, args.b) == (1.5, 0.75) else f"{args.mode}-k{args.k1:g}-b{args.b:g}"
+    )
+    run_dir = CACHE_DIR / args.dataset / args.label / "runs" / args.run_id
     if args.resume and not run_dir.is_dir():
         sys.exit(f"no cached run {run_dir}")
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -536,6 +625,7 @@ def main() -> None:
     build_all()
     corpus, queries = ensure_tokens(args.dataset, args.split)
     inputs = adapter_args(corpus, queries, run_dir / "unused", args.mode)[:-2]  # without --out
+    inputs += ["--k1", f"{args.k1:g}", "--b", f"{args.b:g}"]
 
     status_path = run_dir / "status.json"
     saved = json.loads(status_path.read_text()) if status_path.exists() else {}

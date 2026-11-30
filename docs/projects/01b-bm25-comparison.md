@@ -150,3 +150,85 @@ Recorded here because each was decided **after** seeing SciFact test results.
    - A system whose single timed pass is projected over 2 h is recorded as `timeout` without running.
    - A system projected over 30 min runs with 1 timed pass, 1 build and 1 memory run.
 5. **Per-system git commit** in `status.csv`, since `--resume` can add systems to a run made on an earlier commit.
+
+## 9. Stage 2: Tantivy (planned 2026-11-30, after the Lucene checkpoint; revised the same day, marked *[rev2]*)
+
+### Library
+| | |
+|---|---|
+| Crate | `tantivy` **0.27.0** (latest stable, published 2026-10-17), from crates.io; pinned `=0.27.0` in `compare/rust/Cargo.toml` |
+| Source | github.com/quickwit-oss/tantivy, MIT. Not vendored: used as a normal crates.io dependency |
+| Runtime | Rust, native; needs Rust ≥ 1.88 (we use 1.100.1) |
+| Variant | Lucene IDF `ln(1 + (N−n+.5)/(n+.5))`; TF part **with** `(1 + k1)`, so scores = bm25s × 2.2, same ranking; f32 |
+| k1, b | **hard-coded** constants `K1 = 1.2`, `B = 0.75` (`src/query/bm25.rs`), not configurable |
+| Cargo features *[rev2]* | crate defaults, unchanged: `mmap`, `stopwords`, `lz4-compression`, `columnar-zstd-compression`, `stemmer`. Recorded in the run meta |
+| Executor *[rev2]* | default `Executor::SingleThread` (search runs in the calling thread); `set_multithread_executor` is **not** called. Recorded in the run meta |
+
+### Matched mode at k1 = 1.2, b = 0.75
+- Tantivy can't use our k1 = 1.5, so stage 2 is a second matched mode, **`matched-k1.2-b0.75`**: same `simple-v1` tokens, k1 = 1.2, b = 0.75, top 100.
+- Results go to `experiments/bm25-compare/<dataset>/matched-k1.2-b0.75/`; stage-1 results at k1 = 1.5 stay as they are.
+- Systems rerun with k1 = 1.2: the **comparable** ones, i.e. same tokens and an exact document-frequency Okapi or Lucene formula:
+  - ours, ours-lucene, rank_bm25, bm25-rs;
+  - bm25s, bm25s-numba, bm25 crate, okapibm25, wink, lunr;
+  - bm25x and bm25x-1thread (approximate: each query word counted once);
+  - tantivy.
+- Not rerun:
+  - bm25-golang (IDF from total occurrences);
+  - fast-bm25 (alters tokens);
+  - minisearch (score × matched words);
+  - orama (unverified).
+- Expected: ours-lucene, bm25s and the Lucene libraries should give the same rankings as Tantivy **except where fieldnorm quantization moves a document** (next section). `score_check.csv` measures this against bm25s.
+
+### Fieldnorm quantization
+- Tantivy stores each document's length in **one byte** (`FIELD_NORMS_TABLE`, 256 values, `src/fieldnorm/code.rs`), rounding down to the nearest table value.
+- Lengths are exact up to 40 tokens, then the steps widen: 42, 44, …, 56, 60, 64, …, 88, 96, 104, 112, …, up to 2,013,265,944.
+- The average length is computed exactly from the token total; only each document's own length is rounded.
+- SciFact abstracts average ~200 tokens, so most lengths are rounded, by up to a few percent at that size. This is a real difference from the other Lucene libraries and is reported, not corrected.
+
+### Query parser and pre-tokenized input
+- **Documents:** added as `PreTokenizedString` (our tokens), so Tantivy's tokenizer is not used.
+- **Index options** *[rev2]*: the text field is indexed with **frequencies only, no positions** (`IndexRecordOption::WithFreqs`), the same information every other library keeps. The doc ID is a separate `STRING | STORED` field.
+- **Queries:** built directly as a `BooleanQuery` with one `Should` `TermQuery` per query token (`IndexRecordOption::WithFreqs`). The `QueryParser` is **not** used.
+- **The parser, for the record** (it matters in defaults mode):
+  - Joins terms with OR unless `set_conjunction_by_default`.
+  - Treats `+ - : " ^ * ( ) [ ] { } ~` as syntax.
+  - Runs the field's tokenizer: by default `SimpleTokenizer` + `RemoveLongFilter` + `LowerCaser`.
+  - To be verified with a test once the adapter is built: whether it keeps a repeated query word as two clauses (we count repeats; bm25x does not).
+- **Index** *[rev2]*:
+  - In RAM (`Index::create_in_ram`), **one writer thread**, writer memory budget set explicitly to **1 GiB** (`writer_with_num_threads(1, 1 << 30)`), merge policy set explicitly to `NoMergePolicy`, one `commit`.
+  - If the commit leaves more than one segment, they are merged explicitly into **one segment** (`IndexWriter::merge(all segment IDs)`, waited for). **Merge time is part of the index build time.**
+  - Segment count before and after merging is recorded in the run meta. The main result row is the single-segment index.
+  - `TopDocs::with_limit(100)` uses Tantivy's block-max WAND pruning. That is exact top-k (tested below) and is part of what is being measured.
+- **Query timing** *[rev2]*: includes **string doc ID retrieval**. For each of the top 100, the stored `id` field is read through `Searcher::doc` (lz4 doc store).
+  - This is Tantivy's own way to turn hits into IDs, so it is part of its real cost.
+  - Other libraries return array positions, mapped to IDs outside the timer by a plain array lookup. Noted in the results.
+
+### Checks *[rev2]* (`compare/rust`, binary `tantivy-check`, output `tantivy_check.csv` in the results folder)
+1. **Score agreement:** Tantivy score / 2.2 against bm25s at k1 = 1.2. Every mismatch is explained by recomputing the Lucene score with Tantivy's **quantized** document length.
+   - The quantized length comes from Tantivy's own public `FieldNormReader::fieldnorm_to_id` / `id_to_fieldnorm`, not a copy of its table.
+   - The average length stays exact, as in Tantivy, and the arithmetic is f32.
+   - Reported per dataset:
+     - max |Tantivy − recomputed with quantized lengths| (expected: f32 rounding only);
+     - max |Tantivy / 2.2 − bm25s|;
+     - number of queries whose top 10 differs from bm25s, and how many of those are fully explained by the recomputation.
+2. **Repeated query words:** a unit test on a tiny index.
+   - Does a `BooleanQuery` with two identical `TermQuery` clauses score twice one clause (as ours and rank_bm25 count repeats)?
+   - What does the `QueryParser` do with `"cat cat"`?
+   - **Result** (`compare/rust/tests/tantivy_repeats.rs`, tantivy 0.27.0): two identical `TermQuery` clauses score **twice** one clause, like ours. The `QueryParser` **de-duplicates**: `"cat cat"` scores the same as `"cat"`, like bm25x. Matched mode builds the `BooleanQuery` itself, so it counts repeats.
+3. **Top 100 vs exhaustive scoring:** on SciFact, Tantivy's top 100 (block-max WAND) against an exhaustive ranking of **every** document with the recomputed quantized scores. Expected identical apart from exact ties.
+
+### Order
+1. Wait for the FiQA k1 = 1.5 run to finish (compiling during a benchmark distorts its timings).
+2. Add the Tantivy adapter; check its rankings against bm25s at k1 = 1.2 on a small corpus and on SciFact.
+3. Add `--k1/--b` and the `matched-k1.2-b0.75` output folder to `compare.py`.
+4. Run SciFact `matched-k1.2-b0.75` (`python/compare.py --k1 1.2 --b 0.75 --systems …`); show results before other datasets.
+
+## 10. PISA: left out (2026-11-30)
+
+**Decision:** PISA is not part of the comparison (owner's decision, 2026-11-30). No build was attempted. The notes below record why a native Apple M1 build looked unlikely.
+- Repo github.com/pisa-engine/pisa (C++, Apache-2.0); latest release v0.10.0 (2024-12-09); `main` pushed 2026-11-14.
+- Signs against a native Apple M1 build:
+  - `CMakeLists.txt` adds `-march=native`.
+  - Its compression codecs come from x86 SIMD libraries pulled in as git submodules (MaskedVByte, QMX, simdcomp, FastPFor, streamvbyte).
+  - No issue mentions aarch64, Apple Silicon or M1.
+- Not built natively and not run under Rosetta emulation, so there are no PISA numbers.

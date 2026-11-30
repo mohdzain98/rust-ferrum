@@ -14,21 +14,21 @@
 //! document positions to IDs and writing JSON happen after the clock stops.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::io::{BufWriter, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
 use bm25::{Embedder, EmbedderBuilder, Scorer, Tokenizer};
 use clap::{Parser, ValueEnum};
 use ferrum_ir_bm25::{Bm25Index, Bm25Params, Variant};
-use serde::{Deserialize, Serialize};
+use ferrum_ir_compare::tantivy_engine::{self, TantivyIndex};
+use ferrum_ir_compare::{AppResult, Texts};
+use serde::Serialize;
 
 /// A word that occurs in no corpus, for the per-call overhead probe.
 const UNKNOWN_WORD: &str = "zzqqxxnotaword";
 const OVERHEAD_CALLS: usize = 200;
-
-type AppResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Library {
@@ -42,6 +42,8 @@ enum Library {
     Bm25x,
     /// `bm25x` with its thread pool patched to one thread.
     Bm25x1thread,
+    /// The `tantivy` crate (k1 = 1.2, b = 0.75 are fixed).
+    Tantivy,
 }
 
 impl Library {
@@ -53,6 +55,7 @@ impl Library {
             Library::Bm25 => "bm25-crate",
             Library::Bm25x => "bm25x",
             Library::Bm25x1thread => "bm25x-1thread",
+            Library::Tantivy => "tantivy",
         }
     }
 
@@ -63,6 +66,7 @@ impl Library {
             Library::Bm25 => ("bm25", "2.3.2"),
             Library::Bm25x => ("bm25x", "0.3.1"),
             Library::Bm25x1thread => ("bm25x", "0.3.1 (patched: 1 thread)"),
+            Library::Tantivy => ("tantivy", "0.27.0"),
         }
     }
 }
@@ -106,42 +110,6 @@ struct Args {
     load_only: bool,
 }
 
-/// One line of a token file.
-#[derive(Deserialize)]
-struct TokenRow {
-    id: String,
-    tokens: Vec<String>,
-}
-
-/// Documents or queries in the two shapes libraries accept.
-struct Texts {
-    ids: Vec<String>,
-    tokens: Vec<Vec<String>>,
-    /// Tokens joined by single spaces, for libraries that take strings.
-    joined: Vec<String>,
-}
-
-impl Texts {
-    fn load(path: &Path) -> AppResult<Self> {
-        let mut texts = Texts {
-            ids: Vec::new(),
-            tokens: Vec::new(),
-            joined: Vec::new(),
-        };
-        for line in BufReader::new(File::open(path)?).lines() {
-            let line = line?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let row: TokenRow = serde_json::from_str(&line)?;
-            texts.joined.push(row.tokens.join(" "));
-            texts.ids.push(row.id);
-            texts.tokens.push(row.tokens);
-        }
-        Ok(texts)
-    }
-}
-
 /// Splits on single spaces: recovers our tokens from the joined text exactly.
 struct SpaceTokenizer;
 
@@ -167,6 +135,15 @@ enum Engine {
     },
     Bm25x(bm25x::BM25),
     Bm25x1thread(bm25x_1thread::BM25),
+    Tantivy(TantivyIndex),
+}
+
+/// A hit as a library returns it: an array position, or (Tantivy) a string ID
+/// read from its doc store inside the timed region.
+#[derive(Clone)]
+enum HitRef {
+    Position(usize),
+    Id(String),
 }
 
 impl Engine {
@@ -227,34 +204,53 @@ impl Engine {
                 index.add(&corpus)?;
                 Engine::Bm25x1thread(index)
             }
+            Library::Tantivy => Engine::Tantivy(TantivyIndex::build(docs)?),
         })
     }
 
-    /// Top `k` as (document position, score), in the library's own order.
-    fn search(&self, tokens: &[String], joined: &str, k: usize) -> Vec<(usize, f64)> {
-        match self {
-            Engine::Ours(index) => index
-                .search(tokens, k)
+    /// Top `k` hits with scores, in the library's own order.
+    fn search(&self, tokens: &[String], joined: &str, k: usize) -> AppResult<Vec<(HitRef, f64)>> {
+        let positions = |hits: Vec<(usize, f64)>| {
+            hits.into_iter()
+                .map(|(doc, score)| (HitRef::Position(doc), score))
+                .collect()
+        };
+        Ok(match self {
+            Engine::Ours(index) => positions(
+                index
+                    .search(tokens, k)
+                    .into_iter()
+                    .map(|hit| (hit.doc as usize, hit.score))
+                    .collect(),
+            ),
+            Engine::Bm25 { embedder, scorer } => positions(
+                scorer
+                    .matches(&embedder.embed(joined))
+                    .into_iter()
+                    .take(k)
+                    .map(|hit| (hit.id as usize, f64::from(hit.score)))
+                    .collect(),
+            ),
+            Engine::Bm25x(index) => positions(
+                index
+                    .search(joined, k)
+                    .into_iter()
+                    .map(|hit| (hit.index, f64::from(hit.score)))
+                    .collect(),
+            ),
+            Engine::Bm25x1thread(index) => positions(
+                index
+                    .search(joined, k)
+                    .into_iter()
+                    .map(|hit| (hit.index, f64::from(hit.score)))
+                    .collect(),
+            ),
+            Engine::Tantivy(index) => index
+                .search_ids(tokens, k)?
                 .into_iter()
-                .map(|hit| (hit.doc as usize, hit.score))
+                .map(|(id, score)| (HitRef::Id(id), score))
                 .collect(),
-            Engine::Bm25 { embedder, scorer } => scorer
-                .matches(&embedder.embed(joined))
-                .into_iter()
-                .take(k)
-                .map(|hit| (hit.id as usize, f64::from(hit.score)))
-                .collect(),
-            Engine::Bm25x(index) => index
-                .search(joined, k)
-                .into_iter()
-                .map(|hit| (hit.index, f64::from(hit.score)))
-                .collect(),
-            Engine::Bm25x1thread(index) => index
-                .search(joined, k)
-                .into_iter()
-                .map(|hit| (hit.index, f64::from(hit.score)))
-                .collect(),
-        }
+        })
     }
 }
 
@@ -336,14 +332,14 @@ fn run(args: &Args) -> AppResult {
     let search = |q: usize| engine.search(&queries.tokens[q], &queries.joined[q], args.k);
     if args.memory_run {
         for q in 0..queries.ids.len() {
-            std::hint::black_box(search(q));
+            std::hint::black_box(search(q)?);
         }
         return Ok(());
     }
 
     // Warm-up pass, untimed.
     for q in 0..queries.ids.len() {
-        std::hint::black_box(search(q));
+        std::hint::black_box(search(q)?);
     }
     let mut latencies = vec![Vec::with_capacity(args.timed_passes); queries.ids.len()];
     let mut pass_total_ms = Vec::new();
@@ -352,7 +348,7 @@ fn run(args: &Args) -> AppResult {
         let pass_started = Instant::now();
         for q in 0..queries.ids.len() {
             let started = Instant::now();
-            let hits = search(q);
+            let hits = search(q)?;
             latencies[q].push(started.elapsed().as_secs_f64() * 1e6);
             last_hits[q] = hits;
         }
@@ -363,7 +359,7 @@ fn run(args: &Args) -> AppResult {
     let mut probe_us = Vec::with_capacity(OVERHEAD_CALLS);
     for _ in 0..OVERHEAD_CALLS {
         let started = Instant::now();
-        std::hint::black_box(engine.search(&probe_tokens, UNKNOWN_WORD, args.k));
+        std::hint::black_box(engine.search(&probe_tokens, UNKNOWN_WORD, args.k)?);
         probe_us.push(started.elapsed().as_secs_f64() * 1e6);
     }
 
@@ -376,10 +372,13 @@ fn run(args: &Args) -> AppResult {
             hits: hits
                 .iter()
                 .enumerate()
-                .map(|(i, &(doc, score))| RunHit {
-                    doc_id: &docs.ids[doc],
+                .map(|(i, (hit, score))| RunHit {
+                    doc_id: match hit {
+                        HitRef::Position(doc) => &docs.ids[*doc],
+                        HitRef::Id(id) => id,
+                    },
                     rank: i + 1,
-                    score,
+                    score: *score,
                 })
                 .collect(),
         };
@@ -412,6 +411,25 @@ fn run(args: &Args) -> AppResult {
                 notes.push("index build uses its own multi-threaded pool".to_string());
             }
         }
+        Library::Tantivy => {
+            params["method"] = serde_json::json!("lucene, (1 + k1) factor kept");
+            if let Engine::Tantivy(index) = &engine {
+                params["segments_after_commit"] = serde_json::json!(index.segments_after_commit);
+                params["segments_searched"] = serde_json::json!(index.segments_searched);
+            }
+            params["writer_memory_bytes"] = serde_json::json!(tantivy_engine::WRITER_MEMORY_BYTES);
+            params["cargo_features"] = serde_json::json!(tantivy_engine::FEATURES);
+            params["executor"] = serde_json::json!("default single thread");
+            notes.push("pre-tokenized docs; freqs only, no positions; NoMergePolicy + explicit merge to one segment (merge timed)".to_string());
+            notes.push(
+                "query timing includes reading each hit's string doc ID from the doc store"
+                    .to_string(),
+            );
+            notes.push(
+                "document lengths quantized to 1 byte (fieldnorm); f32 scores = Lucene x 2.2"
+                    .to_string(),
+            );
+        }
     }
     let meta = Meta {
         system: args.library.system(),
@@ -437,6 +455,12 @@ fn run(args: &Args) -> AppResult {
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    let fixed = (tantivy_engine::K1, tantivy_engine::B);
+    if args.library == Library::Tantivy && (args.k1.unwrap_or(1.5), args.b.unwrap_or(0.75)) != fixed
+    {
+        eprintln!("error: tantivy fixes k1 = 1.2 and b = 0.75; pass --k1 1.2 --b 0.75");
+        return ExitCode::from(2);
+    }
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {

@@ -304,16 +304,22 @@ def comparison_significance(
 
 
 def score_agreement(
-    run: dict[str, dict[str, Any]], reference: dict[str, dict[str, Any]], k: int = K
+    run: dict[str, dict[str, Any]],
+    reference: dict[str, dict[str, Any]],
+    k: int = K,
+    scale: float = 1.0,
 ) -> dict[str, float]:
-    """Score and top-k agreement with a reference run, after the ranking rules."""
+    """Score and top-k agreement with a reference run, after the ranking rules.
+
+    `scale` divides this run's scores first (Tantivy = Lucene x (1 + k1)).
+    """
     max_abs = 0.0
     same_top = 0
     for query_id, ref_line in reference.items():
         ref_scores, _, _ = apply_ranking_rules(query_id, ref_line["hits"])
         scores, _, _ = apply_ranking_rules(query_id, run.get(query_id, {}).get("hits", []))
         for doc in ref_scores.keys() & scores.keys():
-            max_abs = max(max_abs, abs(ref_scores[doc] - scores[doc]))
+            max_abs = max(max_abs, abs(ref_scores[doc] - scores[doc] / scale))
         same_top += ranked_ids(ref_scores)[:k] == ranked_ids(scores)[:k]
     return {
         "max_abs_score_diff": max_abs,

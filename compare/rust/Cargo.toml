@@ -10,6 +10,10 @@ description = "Benchmark adapter: runs our BM25 and other Rust BM25 crates on th
 name = "compare-rust"
 path = "src/main.rs"
 
+[[bin]]
+name = "tantivy-check"
+path = "src/bin/tantivy_check.rs"
+
 [dependencies]
 # Libraries under comparison, pinned exactly.
 bm25 = "=2.3.2"
@@ -20,6 +24,9 @@ ferrum-ir-bm25 = { version = "0.1.0", path = "../../crates/bm25" }
 ferrum-ir-common = { version = "0.1.0", path = "../../crates/common" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+# Default features on purpose (recorded in run meta): mmap, stopwords, lz4-compression,
+# columnar-zstd-compression, stemmer.
+tantivy = "=0.27.0"
 
 # A separate workspace from the repo root: it vendors a patched third-party crate,
 # which must not be linted or formatted as our own code.
