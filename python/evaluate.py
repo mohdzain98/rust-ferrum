@@ -196,6 +196,131 @@ def significance(
     return results
 
 
+# ---- Library comparison (docs/projects/01b-bm25-comparison.md, section 5) ----
+
+
+def apply_ranking_rules(
+    query_id: str, hits: list[dict[str, Any]]
+) -> tuple[dict[str, float], int, int]:
+    """Apply the comparison ranking rules to one query's hits.
+
+    Drops hits whose doc ID equals the query ID, then hits with score <= 0; returns
+    {doc_id: score} and the two drop counts. Ordering is left to `ranked_ids`.
+    """
+    kept = {h["doc_id"]: float(h["score"]) for h in hits if h["doc_id"] != query_id}
+    dropped_identical = len(hits) - len(kept)
+    positive = {doc: score for doc, score in kept.items() if score > 0}
+    return positive, dropped_identical, len(kept) - len(positive)
+
+
+def ranked_ids(scores: dict[str, float]) -> list[str]:
+    """Order doc IDs as trec_eval does: score descending, ties by doc ID descending."""
+    by_id_desc = sorted(scores, reverse=True)
+    return sorted(by_id_desc, key=lambda doc: -scores[doc])  # stable: keeps ID order on ties
+
+
+def score_comparison_run(
+    run: dict[str, dict[str, Any]], qrels: Qrels
+) -> tuple[dict[str, dict[str, float]], int, int]:
+    """Per-query recall@10 and nDCG@10 under the ranking rules, plus drop totals.
+
+    Stops with an error if pytrec_eval disagrees by more than 1e-9 on any query.
+    """
+    import pytrec_eval
+
+    per_query: dict[str, dict[str, float]] = {}
+    trec_run: dict[str, dict[str, float]] = {}
+    dropped_identical = dropped_nonpositive = 0
+    for query_id, relevant in qrels.items():
+        scores, identical, nonpositive = apply_ranking_rules(
+            query_id, run.get(query_id, {}).get("hits", [])
+        )
+        dropped_identical += identical
+        dropped_nonpositive += nonpositive
+        ranked = ranked_ids(scores)
+        per_query[query_id] = {
+            "ndcg@10": ndcg_at_k(ranked, relevant, K),
+            "recall@10": recall_at_k(ranked, relevant, K),
+        }
+        if scores:
+            trec_run[query_id] = scores
+    theirs = pytrec_eval.RelevanceEvaluator(qrels, {"ndcg_cut.10", "recall.10"}).evaluate(trec_run)
+    for query_id, ours in per_query.items():
+        ref = theirs.get(query_id, {"ndcg_cut_10": 0.0, "recall_10": 0.0})
+        worst = max(
+            abs(ours["ndcg@10"] - ref["ndcg_cut_10"]), abs(ours["recall@10"] - ref["recall_10"])
+        )
+        if worst > 1e-9:
+            raise RuntimeError(f"query {query_id}: metrics differ from pytrec_eval by {worst}")
+    return per_query, dropped_identical, dropped_nonpositive
+
+
+def holm(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni adjusted p-values, in the input order."""
+    order = sorted(range(len(p_values)), key=lambda i: p_values[i])
+    adjusted = [0.0] * len(p_values)
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (len(p_values) - rank) * p_values[i]))
+        adjusted[i] = running
+    return adjusted
+
+
+def comparison_significance(
+    per_query: dict[str, dict[str, dict[str, float]]], baseline: str
+) -> list[dict[str, Any]]:
+    """Paired randomization test of every system against `baseline`, Holm-corrected per metric.
+
+    `per_query` maps system -> query -> metrics; all systems share the same queries.
+    """
+    rows: list[dict[str, Any]] = []
+    query_ids = sorted(per_query[baseline])
+    for metric in ("ndcg@10", "recall@10"):
+        base = np.array([per_query[baseline][q][metric] for q in query_ids])
+        metric_rows = []
+        for system, values in per_query.items():
+            if system == baseline:
+                continue
+            other = np.array([values[q][metric] for q in query_ids])
+            metric_rows.append(
+                {
+                    "system": system,
+                    "baseline": baseline,
+                    "metric": metric,
+                    "mean_diff": round(float((other - base).mean()), 6),
+                    "wins": int((other > base).sum()),
+                    "losses": int((other < base).sum()),
+                    "ties": int((other == base).sum()),
+                    "p_value": paired_randomization_test(base, other),
+                }
+            )
+        for row, adjusted in zip(
+            metric_rows, holm([r["p_value"] for r in metric_rows]), strict=True
+        ):
+            row["p_value"] = round(row["p_value"], 4)
+            row["p_holm"] = round(adjusted, 4)
+        rows += metric_rows
+    return rows
+
+
+def score_agreement(
+    run: dict[str, dict[str, Any]], reference: dict[str, dict[str, Any]], k: int = K
+) -> dict[str, float]:
+    """Score and top-k agreement with a reference run, after the ranking rules."""
+    max_abs = 0.0
+    same_top = 0
+    for query_id, ref_line in reference.items():
+        ref_scores, _, _ = apply_ranking_rules(query_id, ref_line["hits"])
+        scores, _, _ = apply_ranking_rules(query_id, run.get(query_id, {}).get("hits", []))
+        for doc in ref_scores.keys() & scores.keys():
+            max_abs = max(max_abs, abs(ref_scores[doc] - scores[doc]))
+        same_top += ranked_ids(ref_scores)[:k] == ranked_ids(scores)[:k]
+    return {
+        "max_abs_score_diff": max_abs,
+        f"identical_top{k}_fraction": round(same_top / max(len(reference), 1), 4),
+    }
+
+
 def tokenizer_parity(rust_tokens_path: Path, input_path: Path) -> list[dict[str, Any]]:
     """Return every row where Rust and Python tokens differ (empty list = parity)."""
     rust = {row["id"]: row["tokens"] for row in read_jsonl(rust_tokens_path)}

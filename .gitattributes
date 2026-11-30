@@ -1,0 +1,4 @@
+# GitHub Linguist (the repo language bar): count only the ferrum implementation.
+# compare/ holds benchmark adapters and vendored third-party BM25 libraries.
+# `make loc` (python/scripts/loc.py) ignores this file and still counts everything locally.
+compare/** linguist-vendored

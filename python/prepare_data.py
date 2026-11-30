@@ -1,4 +1,4 @@
-"""Download BEIR SciFact and write it into data/scifact/ in the shared format.
+"""Download BEIR datasets and write them into data/<name>/ in the shared format.
 
 Produces corpus.jsonl, queries.<split>.jsonl, qrels.<split>.tsv and
 manifest.json as defined in docs/formats.md section 2. The zip is cached in
@@ -18,8 +18,14 @@ from pathlib import Path
 
 from ferrum.files import DATA_DIR, write_json, write_jsonl
 
-URL = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip"
-SPLITS = ("train", "test")
+URL_TEMPLATE = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/{name}.zip"
+# Splits shipped with qrels in each BEIR zip; ArguAna has test only.
+DATASETS: dict[str, tuple[str, ...]] = {
+    "scifact": ("train", "test"),
+    "nfcorpus": ("train", "dev", "test"),
+    "fiqa": ("train", "dev", "test"),
+    "arguana": ("test",),
+}
 
 
 def download(url: str, dest: Path) -> Path:
@@ -57,24 +63,25 @@ def _qrels_member(zf: zipfile.ZipFile, name: str) -> list[tuple[str, str, int]]:
         return [(r["query-id"], r["corpus-id"], int(r["score"])) for r in reader]
 
 
-def prepare(data_dir: Path = DATA_DIR) -> Path:
-    """Download SciFact and write the normalised files; returns the output folder.
+def prepare(name: str = "scifact", data_dir: Path = DATA_DIR) -> Path:
+    """Download one BEIR dataset and write the normalised files; returns the output folder.
 
     Queries per split keep BEIR's order and include only queries with qrels.
     """
-    zip_path = download(URL, data_dir / "downloads" / "scifact.zip")
-    out = data_dir / "scifact"
+    url = URL_TEMPLATE.format(name=name)
+    zip_path = download(url, data_dir / "downloads" / f"{name}.zip")
+    out = data_dir / name
     counts: dict[str, int] = {}
 
     with zipfile.ZipFile(zip_path) as zf:
-        corpus = _jsonl_member(zf, "scifact/corpus.jsonl")
+        corpus = _jsonl_member(zf, f"{name}/corpus.jsonl")
         counts["corpus.jsonl"] = write_jsonl(
             out / "corpus.jsonl",
             ({"id": d["_id"], "title": d.get("title", ""), "text": d["text"]} for d in corpus),
         )
-        queries = _jsonl_member(zf, "scifact/queries.jsonl")
-        for split in SPLITS:
-            qrels = _qrels_member(zf, f"scifact/qrels/{split}.tsv")
+        queries = _jsonl_member(zf, f"{name}/queries.jsonl")
+        for split in DATASETS[name]:
+            qrels = _qrels_member(zf, f"{name}/qrels/{split}.tsv")
             judged = {query_id for query_id, _, _ in qrels}
             counts[f"queries.{split}.jsonl"] = write_jsonl(
                 out / f"queries.{split}.jsonl",
@@ -89,7 +96,8 @@ def prepare(data_dir: Path = DATA_DIR) -> Path:
     write_json(
         out / "manifest.json",
         {
-            "source_url": URL,
+            "dataset": name,
+            "source_url": url,
             "zip_sha256": sha256(zip_path),
             "counts": counts,
             "prepared_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -102,9 +110,11 @@ def prepare(data_dir: Path = DATA_DIR) -> Path:
 def main() -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("datasets", nargs="*", default=["scifact"], choices=sorted(DATASETS))
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
     args = parser.parse_args()
-    prepare(args.data_dir)
+    for name in args.datasets:
+        prepare(name, args.data_dir)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# The comparison harness is its own workspace (it vendors third-party code): see compare/rust/.
+exclude = ["compare/rust"]
 
 [workspace.package]
 edition = "2024"

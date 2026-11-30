@@ -60,6 +60,20 @@ Single run each, same machine and data (run `20261129T105943Z`). Most of the que
 
 **Twist that failed:** a word-proximity bonus (tuned on train) gave +0.0006 nDCG@10 on test (p = 0.69) at 2.2× the median latency. [Write-up](experiments/bm25-proximity/notes.md).
 
+### BM25 vs other libraries (stage 1: SciFact, matched)
+
+Our BM25 against 14 library configurations in Rust, Python, Go and JavaScript: same tokens, k1 1.5, b 0.75, single thread.
+- **Fastest median query:** 0.042 ms, against 0.050 ms for bm25s-numba (the next fastest), 9.3 ms for rank_bm25 and 499 ms for bm25-golang.
+- **Identical results** to rank_bm25 and bm25-rs (nDCG@10 0.6519).
+- **Lucene-IDF libraries score slightly higher:** 0.6646. That's +0.013, not significant after Holm correction (p = 0.19).
+- **Losses:**
+  - p95 latency to bm25s-numba (0.070 vs 0.075 ms);
+  - index build to bm25-golang and multi-threaded bm25x;
+  - memory to the bm25 crate and rank_bm25.
+- **Orama** scored 0.116 under matched inputs (prefix matching); still under investigation.
+
+Run on uncommitted code; to be repeated on a clean commit. [Full results and issues](experiments/bm25-compare/scifact/matched/notes.md) · [plan](docs/projects/01b-bm25-comparison.md).
+
 ## Layout
 
 ```

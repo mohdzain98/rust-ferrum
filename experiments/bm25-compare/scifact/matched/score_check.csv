@@ -1,0 +1,16 @@
+system,reference,max_abs_score_diff,identical_top10_fraction
+ours,rank-bm25,0.0,1.0
+bm25-crate,rank-bm25,34.12014459126344,0.06
+bm25x,rank-bm25,84.74757534592108,0.05
+bm25x-1thread,rank-bm25,84.74757534592108,0.05
+rank-bm25,rank-bm25,0.0,1.0
+bm25-rs,rank-bm25,2.5650592760939617e-12,1.0
+bm25s,rank-bm25,84.30465404498361,0.06
+bm25s-numba,rank-bm25,84.30465404498361,0.06
+bm25-golang,rank-bm25,93.4650929888864,0.0033
+okapibm25,rank-bm25,34.120142165944664,0.06
+wink-bm25-text-search,rank-bm25,34.11981348927369,0.06
+lunr,rank-bm25,108.1324425520539,0.06
+fast-bm25,rank-bm25,34.089206442764905,0.02
+minisearch,rank-bm25,3554.788624084677,0.0
+orama,rank-bm25,108.8506801259378,0.0

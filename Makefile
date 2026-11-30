@@ -13,7 +13,7 @@ WINDOW  ?= 5
 Q       ?= vitamin D and bone density
 
 .DEFAULT_GOAL := help
-.PHONY: help setup hooks fmt fmt-check lint test test-rust test-py check pre-commit data run bench query build clean
+.PHONY: help setup hooks fmt fmt-check lint test test-rust test-py check pre-commit data run bench compare compare-check loc query build clean
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
@@ -68,6 +68,19 @@ run: ## Build, run Rust + rank_bm25 (+ proximity), write experiments/$(NAME)/ (N
 
 bench: ## Criterion benchmarks on SciFact (release; needs `make data`)
 	cargo bench -p ferrum-ir-bm25
+
+compare: ## Library comparison (DATASET=scifact, matched mode); see docs/projects/01b-bm25-comparison.md
+	$(PY) python/compare.py --dataset $(or $(DATASET),scifact) --mode matched
+
+compare-check: ## fmt, clippy and vet for the comparison adapters
+	cargo fmt --manifest-path compare/rust/Cargo.toml -p ferrum-ir-compare --check
+	cargo clippy --manifest-path compare/rust/Cargo.toml -p ferrum-ir-compare --all-targets -- -D warnings
+	cd compare/go && gofmt -l main.go && go vet ./...
+	$(VENV)/bin/black --check compare/python  # python/ is covered by `make check`
+	$(VENV)/bin/ruff check compare/python
+
+loc: ## Lines of code per language: every file git tracks, vendored code included
+	$(PY) python/scripts/loc.py
 
 query: ## One BM25 query on SciFact: make query Q="your words"
 	cargo run --release -q -p ferrum-ir-bm25 -- query --corpus $(CORPUS) $(Q)

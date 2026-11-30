@@ -1,0 +1,5 @@
+# Libraries for the BM25 comparison (compare/python/adapter.py), main venv.
+# bm25-rs is NOT here: it is built from source in its own venv (see compare/README.md).
+-r requirements.txt
+bm25s==0.3.17
+numba==0.68.1

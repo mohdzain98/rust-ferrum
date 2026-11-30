@@ -132,3 +132,58 @@ bm25 tokenize --input <PATH> --out <PATH>
 - `--proximity <ALPHA>` turns on the twist: the BM25 top `--candidates` are re-scored with `bm25 + ALPHA · bonus`, where the bonus sums `max(0, min(idf(a), idf(b))) / gap²` over pairs of distinct query words at most `--window` tokens apart. `--window` and `--candidates` require `--proximity`.
 - Progress and errors go to stderr; `query` results go to stdout.
 - Exit codes: `0` success, `1` runtime error (missing file, bad JSON), `2` bad arguments.
+
+## 7. Library comparison (`docs/projects/01b-bm25-comparison.md`)
+
+### Inputs
+- Raw text: the dataset files of section 2, in `data/<dataset>/` (`scifact`, `nfcorpus`, `fiqa`, `arguana`).
+- Matched mode: `data/compare/<dataset>/tokens.corpus.jsonl` and `tokens.queries.<split>.jsonl`. These are `bm25 tokenize` output (section 4): `{"id", "tokens"}`, the `simple-v1` tokens.
+
+### Adapter command line (the same flags in every runtime)
+```
+<adapter> --library <NAME> --mode matched|defaults
+          --corpus <PATH> --queries <PATH> --out <RUN.jsonl>
+          [--k 100] [--k1 <X> --b <Y>]          # omitted in defaults mode
+          [--timed-passes 5] [--build-repeats 3]
+          [--memory-run]                        # 1 build + 1 pass, for peak RSS
+          [--load-only]                         # import + load files, then exit
+```
+- `matched`: `--corpus`/`--queries` are token files. Libraries that need strings get tokens joined by single spaces, with a whitespace tokenizer.
+- `defaults`: `--corpus`/`--queries` are raw dataset files. Text = `title + " " + text`.
+- Order in a normal run: index build `--build-repeats` times (keep the last), one untimed warm-up pass, `--timed-passes` timed passes, then the overhead probe.
+- Exit codes: 0 success, 1 runtime error, 2 bad arguments, 3 library refused the input (e.g. empty document). The message goes to stderr and is kept in the status table.
+
+### Run file
+As section 3, with these extra fields per line:
+```json
+{"query_id": "1", "latency_us": 41.7, "latency_runs_us": [42.0, 41.7, 41.1, 43.0, 41.5], "hits": [{"doc_id": "31715818", "rank": 1, "score": 14.2}]}
+```
+- `latency_us` is the median of `latency_runs_us`.
+- `hits` are in the library's own order, with its own scores; the evaluator applies the ranking rules (plan §5).
+
+### Meta file (`<run>.meta.json`)
+```json
+{
+  "system": "bm25s-numba", "library": "bm25s", "library_version": "0.3.17",
+  "runtime": "python 3.11.5 + numba 0.x", "mode": "matched",
+  "params": {"k1": 1.5, "b": 0.75, "k": 100, "method": "lucene"},
+  "tokenizer": "simple-v1",
+  "num_docs": 5183, "num_queries": 300,
+  "index_build_ms": 61.2, "index_build_runs_ms": [63.0, 61.2, 60.9],
+  "timed_passes": 5, "pass_total_ms": [12.1, 12.0, 12.3, 12.0, 12.2],
+  "overhead_us": 3.1,
+  "notes": ["JIT compiled during warm-up"]
+}
+```
+`overhead_us` is the median time of 200 calls with a one-word query whose word is not in the index (`zzqqxxnotaword`).
+
+### Results (`experiments/bm25-compare/<dataset>/<mode>/`)
+- `results.csv`, one row per system:
+  ```
+  system,library,runtime,mode,dataset,split,status,num_queries,ndcg@10,recall@10,p50_ms,p95_ms,index_ms,peak_mem_mb,peak_mem_min_mb,peak_mem_max_mb,overhead_us,dropped_identical,dropped_nonpositive,notes
+  ```
+  `status` is `ok`, `approximate`, `not-matchable`, `not-tunable`, `failed` or `timeout`. Cells of runs that did not happen stay empty.
+- `per_query.csv`: `system,query_id,ndcg@10,recall@10`.
+- `significance.csv`: `system,baseline,metric,mean_diff,wins,losses,ties,p_value,p_holm`. The baseline is `ours`, with Holm–Bonferroni correction across systems per metric.
+- `score_check.csv`: agreement with `rank_bm25` per system (`max_abs_score_diff`, `identical_top10_fraction`).
+- `env.json`: as section 5, plus every runtime's version.

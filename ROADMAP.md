@@ -14,3 +14,7 @@ Status: ⏳ planned · 🚧 in progress · ✅ done (all "Done" criteria in `CLA
 ## Project 1 milestones
 
 See [docs/projects/01-bm25.md](docs/projects/01-bm25.md#milestones). Done. Baseline matches `rank_bm25` exactly; the proximity twist gave no significant gain (+0.0006 nDCG@10 on test, p = 0.69).
+
+## Project 1b: library comparison
+
+🚧 Planned: our BM25 against Rust, Python, Go and JS libraries on SciFact, NFCorpus, FiQA and ArguAna. Plan: [docs/projects/01b-bm25-comparison.md](docs/projects/01b-bm25-comparison.md).

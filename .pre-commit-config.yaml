@@ -2,6 +2,8 @@
 # Fast checks run on every commit; tests run on push.
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
+# Vendored third-party code is kept byte-for-byte as published.
+exclude: ^compare/(rust/vendor|go/third_party)/
 
 repos:
   # General file hygiene
@@ -28,6 +30,9 @@ repos:
     hooks:
       - id: black
         language_version: python3.11
+        # One config for every Python folder; otherwise black falls back to its 88-column default
+        # when files from python/ and compare/python/ are checked together.
+        args: [--config=python/pyproject.toml]
 
   # Ruff: Python linter (config in python/pyproject.toml)
   - repo: https://github.com/astral-sh/ruff-pre-commit

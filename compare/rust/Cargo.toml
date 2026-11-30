@@ -1,0 +1,30 @@
+[package]
+name = "ferrum-ir-compare"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Benchmark adapter: runs our BM25 and other Rust BM25 crates on the same inputs (docs/projects/01b-bm25-comparison.md)."
+
+[[bin]]
+name = "compare-rust"
+path = "src/main.rs"
+
+[dependencies]
+# Libraries under comparison, pinned exactly.
+bm25 = "=2.3.2"
+bm25x = "=0.3.1"
+bm25x_1thread = { package = "bm25x-1thread", path = "vendor/bm25x-1thread" }
+clap = { version = "4.6.10", features = ["derive"] }
+ferrum-ir-bm25 = { version = "0.1.0", path = "../../crates/bm25" }
+ferrum-ir-common = { version = "0.1.0", path = "../../crates/common" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+# A separate workspace from the repo root: it vendors a patched third-party crate,
+# which must not be linted or formatted as our own code.
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1

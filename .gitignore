@@ -1,8 +1,13 @@
 # Build output
-/target/
+target/
+compare/go/bin/
+node_modules/
 
 # Datasets and model files stay out of git
 /data/
+
+# Intermediate results (raw runs, progress of long benchmark runs)
+.cache/
 *.bin
 *.vec
 *.npy
