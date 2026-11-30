@@ -97,13 +97,15 @@ const LIBRARIES = {
   },
   orama: {
     package: "@orama/orama",
-    notes: ["BM25+-like (d = 0.5 inside the fraction) cannot be switched off", "prefix matching: a query word also matches longer words starting with it (exact:true would require every query word, i.e. AND)", "score x1.5 compounding per extra matched query word", "custom tokenizer = split on spaces"],
+    notes: ["score UNVERIFIED (adapter fixed 2026-11-30 to return unique tokens)", "tf stored as 1/(unique words), so repeated words carry no weight", "BM25+-like (d = 0.5 inside the fraction) cannot be switched off", "prefix matching: a query word also matches longer words starting with it (exact:true would require every query word, i.e. AND)", "score x1.5 compounding per extra matched query word", "custom tokenizer = split on spaces"],
     async build(docs, k1, b) {
       const { create, insertMultiple, search } = await import("@orama/orama");
       const db = await create({
         schema: { body: "string" },
         components: {
-          tokenizer: { language: "english", normalizationCache: new Map(), tokenize: splitSpaces },
+          // Orama's own tokenizer returns each word once per text, and its index relies on it:
+          // every returned token adds 1 to the word's document count. So return unique tokens.
+          tokenizer: { language: "english", normalizationCache: new Map(), tokenize: (text) => [...new Set(splitSpaces(text))] },
         },
       });
       await insertMultiple(db, docs.map((body, i) => ({ id: String(i), body })), 1000);

@@ -215,3 +215,43 @@ fn bad_proximity_arguments_exit_2() {
         assert_eq!(bm25(&args).status.code(), Some(2), "args: {extra:?}");
     }
 }
+
+#[test]
+fn search_records_variant_in_meta() {
+    let dir = temp_dir("variant");
+    let corpus = write(&dir, "corpus.jsonl", CORPUS);
+    let queries = write(&dir, "queries.jsonl", QUERIES);
+    for (variant, file) in [("okapi", "okapi.jsonl"), ("lucene", "lucene.jsonl")] {
+        let out = dir.join(file);
+        let args = [
+            "search",
+            "--corpus",
+            path_str(&corpus),
+            "--queries",
+            path_str(&queries),
+            "--out",
+            path_str(&out),
+            "--variant",
+            variant,
+        ];
+        assert!(bm25(&args).status.success());
+        let meta: RunMeta = serde_json::from_str(
+            &std::fs::read_to_string(out.with_extension("meta.json")).expect("read meta"),
+        )
+        .expect("valid meta");
+        assert_eq!(meta.params.variant, variant);
+    }
+    assert_eq!(
+        bm25(&[
+            "query",
+            "--corpus",
+            path_str(&corpus),
+            "--variant",
+            "bm42",
+            "cat"
+        ])
+        .status
+        .code(),
+        Some(2)
+    );
+}

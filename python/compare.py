@@ -3,7 +3,8 @@
 Builds every adapter, runs each system (timing run, then 5 memory runs and 5
 load-only runs under /usr/bin/time -l), all single-threaded and one at a time, and
 writes results to experiments/bm25-compare/<dataset>/<mode>/. Raw runs and progress go to
-.cache/compare/ (git-ignored) after every step, so `--resume RUN_ID` can finish a stopped run.
+.cache/compare/ (git-ignored) after every step, so `--resume RUN_ID` can finish a stopped run
+or add systems to it; each system records the git commit it ran on.
 """
 
 import argparse
@@ -38,6 +39,7 @@ from ferrum.files import (
     write_json,
 )
 
+SCORED_STATUSES = ("ok", "approximate", "unverified")
 SINGLE_THREAD_ENV = {
     "RAYON_NUM_THREADS": "1",
     "OMP_NUM_THREADS": "1",
@@ -71,10 +73,13 @@ class System:
     name: str
     command: tuple[str, ...]
     match: str
+    verified: bool = True  # False: adapter under investigation, score not yet trusted
 
 
 SYSTEMS = [
     System("ours", (str(RUST_BIN), "--library", "ours"), "exact-variant"),
+    # Lucene variant of ours, added after seeing SciFact test results (plan section 6).
+    System("ours-lucene", (str(RUST_BIN), "--library", "ours-lucene"), "variant"),
     System("bm25-crate", (str(RUST_BIN), "--library", "bm25"), "variant"),
     System("bm25x", (str(RUST_BIN), "--library", "bm25x"), "approximate"),
     System("bm25x-1thread", (str(RUST_BIN), "--library", "bm25x1thread"), "approximate"),
@@ -108,7 +113,7 @@ SYSTEMS = [
         ("node", str(NODE_ADAPTER), "--library", "minisearch"),
         "approximate",
     ),
-    System("orama", ("node", str(NODE_ADAPTER), "--library", "orama"), "approximate"),
+    System("orama", ("node", str(NODE_ADAPTER), "--library", "orama"), "approximate", False),
 ]
 
 
@@ -197,18 +202,94 @@ def peak_rss_mb(cmd: list[str], timeout: float) -> float | None:
     return int(match.group(1)) / 1e6  # bytes on macOS
 
 
+def git_state() -> dict[str, Any]:
+    """Current commit and whether tracked files differ from it."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    return {
+        "git_commit": git("rev-parse", "--short", "HEAD"),
+        "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+    }
+
+
+def project_seconds(
+    system: System, inputs: list[str], out: Path, passes: int, builds: int
+) -> float | None:
+    """Estimate a full timing run from a 5-query probe; None if the probe fails.
+
+    Estimate = builds x build time + (1 + passes) x queries x median latency + 200 x overhead.
+    """
+    queries_path = Path(inputs[inputs.index("--queries") + 1])
+    lines = [line for line in queries_path.read_text(encoding="utf-8").splitlines() if line]
+    probe_queries = out.with_name(out.stem + ".probe-queries.jsonl")
+    probe_queries.write_text("\n".join(lines[:5]) + "\n", encoding="utf-8")
+    probe_inputs = list(inputs)
+    probe_inputs[probe_inputs.index("--queries") + 1] = str(probe_queries)
+    probe_out = out.with_name(out.stem + ".probe.jsonl")
+    code, _ = run_process(
+        [
+            *system.command,
+            *probe_inputs,
+            "--out",
+            str(probe_out),
+            "--timed-passes",
+            "1",
+            "--build-repeats",
+            "1",
+        ],
+        REDUCED_BUDGET_S,
+    )
+    if code != 0:
+        return None
+    meta = json.loads(probe_out.with_suffix(".meta.json").read_text())
+    latencies = [json.loads(line)["latency_us"] for line in probe_out.read_text().splitlines()]
+    per_query_s = statistics.median(latencies) / 1e6
+    return (
+        builds * meta["index_build_ms"] / 1e3
+        + (1 + passes) * len(lines) * per_query_s
+        + 200 * meta["overhead_us"] / 1e6
+    )
+
+
 def run_timing(
     system: System, inputs: list[str], out: Path, passes: int, builds: int
 ) -> dict[str, Any]:
-    """Timing run for one system (retried with one pass if over budget); returns its record."""
-    record: dict[str, Any] = {"system": system.name, "match": system.match, "notes": []}
+    """Timing run for one system (fewer repeats or a projected timeout if over budget).
+
+    A 5-query probe first estimates the run time, so hopeless runs are not started.
+    """
+    record: dict[str, Any] = {
+        "system": system.name,
+        "match": system.match,
+        "notes": [],
+        **git_state(),
+    }
     timing = [*system.command, *inputs, "--out", str(out)]
     started = time.monotonic()
+    projected = project_seconds(system, inputs, out, passes, builds)
+    if projected is not None:
+        record["projected_seconds"] = round(projected, 1)
+        one_pass = projected * 2 / (1 + passes)  # warm-up + 1 timed pass
+        if one_pass > REDUCED_BUDGET_S:
+            record.update(
+                status="timeout",
+                seconds=round(time.monotonic() - started, 1),
+                error=f"projected {one_pass / 3600:.1f} h for 1 timed pass (5-query probe)",
+            )
+            return record
+        if projected > FULL_BUDGET_S:
+            log(f"{system.name}: projected {projected / 60:.0f} min; using 1 timed pass")
+            record["notes"].append("reduced repeats: 1 timed pass, 1 build (projected over budget)")
+            passes, builds = 1, 1
     code, stderr = run_process(
         [*timing, "--timed-passes", str(passes), "--build-repeats", str(builds)],
-        FULL_BUDGET_S,
+        FULL_BUDGET_S if passes > 1 else REDUCED_BUDGET_S,
     )
-    if code is None:
+    if code is None and passes > 1:
         log(f"{system.name}: over {FULL_BUDGET_S // 60} min; retrying with 1 timed pass")
         record["notes"].append("reduced repeats: 1 timed pass, 1 build")
         code, stderr = run_process(
@@ -228,12 +309,12 @@ def run_memory(system: System, inputs: list[str], out: Path, record: dict[str, A
     """Peak-memory runs (full and load-only, MEMORY_REPEATS each); updates `record`."""
     memory_out = out.with_name(out.stem + ".memory.jsonl")
     memory_cmd = [*system.command, *inputs, "--out", str(memory_out)]
-    full = [
-        peak_rss_mb([*memory_cmd, "--memory-run"], REDUCED_BUDGET_S) for _ in range(MEMORY_REPEATS)
-    ]
-    load = [
-        peak_rss_mb([*memory_cmd, "--load-only"], REDUCED_BUDGET_S) for _ in range(MEMORY_REPEATS)
-    ]
+    repeats = MEMORY_REPEATS
+    if any(note.startswith("reduced repeats") for note in record["notes"]):
+        repeats = 1  # a slow system: one memory run, not five
+        record["notes"].append("1 memory run instead of 5")
+    full = [peak_rss_mb([*memory_cmd, "--memory-run"], REDUCED_BUDGET_S) for _ in range(repeats)]
+    load = [peak_rss_mb([*memory_cmd, "--load-only"], REDUCED_BUDGET_S) for _ in range(repeats)]
     record.update(peak_full_mb=full, peak_load_only_mb=load)
     if None in full or None in load:
         record["notes"].append("memory measurement failed")
@@ -245,7 +326,10 @@ def run_memory(system: System, inputs: list[str], out: Path, record: dict[str, A
             peak_mem_max_mb=round(max(deltas), 1),
         )
     record["memory_done"] = True
-    record["status"] = "approximate" if system.match == "approximate" else "ok"
+    if not system.verified:
+        record["status"] = "unverified"
+    else:
+        record["status"] = "approximate" if system.match == "approximate" else "ok"
 
 
 def resume_record(system: System, saved: dict[str, Any] | None, out: Path) -> dict[str, Any] | None:
@@ -314,6 +398,10 @@ def summarise(
             "recall@10": "",
             "p50_ms": "",
             "p95_ms": "",
+            "p50_pass_min_ms": "",
+            "p50_pass_max_ms": "",
+            "p95_pass_min_ms": "",
+            "p95_pass_max_ms": "",
             "index_ms": "",
             "peak_mem_mb": record.get("peak_mem_mb", ""),
             "peak_mem_min_mb": record.get("peak_mem_min_mb", ""),
@@ -324,13 +412,17 @@ def summarise(
             "notes": "; ".join(record["notes"] + ([record["error"]] if "error" in record else [])),
         }
         run_path = run_dir / f"{system.name}.jsonl"
-        if record["status"] in ("ok", "approximate"):
+        if record["status"] in SCORED_STATUSES:
             meta = json.loads(run_path.with_suffix(".meta.json").read_text())
             run = load_run(run_path)
             runs[system.name] = run
             metrics, identical, nonpositive = score_comparison_run(run, qrels)
             per_query[system.name] = metrics
             latencies_ms = np.array([line["latency_us"] for line in run.values()]) / 1e3
+            # Pass-to-pass spread: p50 and p95 over queries, computed separately for each pass.
+            by_pass = np.array([line["latency_runs_us"] for line in run.values()]).T / 1e3
+            pass_p50 = np.percentile(by_pass, 50, axis=1)
+            pass_p95 = np.percentile(by_pass, 95, axis=1)
             row.update(
                 library=f"{meta['library']} {meta['library_version']}",
                 runtime=meta["runtime"],
@@ -343,6 +435,10 @@ def summarise(
                 },
                 p50_ms=round(float(np.percentile(latencies_ms, 50)), 4),
                 p95_ms=round(float(np.percentile(latencies_ms, 95)), 4),
+                p50_pass_min_ms=round(float(pass_p50.min()), 4),
+                p50_pass_max_ms=round(float(pass_p50.max()), 4),
+                p95_pass_min_ms=round(float(pass_p95.min()), 4),
+                p95_pass_max_ms=round(float(pass_p95.max()), 4),
                 index_ms=round(meta["index_build_ms"], 1),
                 overhead_us=round(meta["overhead_us"], 2),
                 dropped_identical=identical,
@@ -362,15 +458,14 @@ def summarise(
     )
     if "ours" in per_query:
         write_csv(out_dir / "significance.csv", comparison_significance(per_query, "ours"))
-    if "rank-bm25" in runs:
+    # Okapi-epsilon libraries are checked against rank_bm25; Lucene ones against bm25s.
+    references = [ref for ref in ("rank-bm25", "bm25s") if ref in runs]
+    if references:
         write_csv(
             out_dir / "score_check.csv",
             [
-                {
-                    "system": s,
-                    "reference": "rank-bm25",
-                    **score_agreement(run, runs["rank-bm25"]),
-                }
+                {"system": s, "reference": ref, **score_agreement(run, runs[ref])}
+                for ref in references
                 for s, run in runs.items()
             ],
         )
@@ -379,7 +474,16 @@ def summarise(
         [
             {
                 k: records[s.name].get(k, "")
-                for k in ("system", "match", "status", "seconds", "error")
+                for k in (
+                    "system",
+                    "match",
+                    "status",
+                    "seconds",
+                    "projected_seconds",
+                    "git_commit",
+                    "git_dirty",
+                    "error",
+                )
             }
             for s in systems
         ],
@@ -412,7 +516,8 @@ def main() -> None:
     parser.add_argument("--systems", nargs="*", help="subset of systems (default: all)")
     parser.add_argument("--timed-passes", type=int, default=5)
     parser.add_argument("--build-repeats", type=int, default=3)
-    parser.add_argument("--resume", metavar="RUN_ID", help="finish a stopped run from .cache/")
+    parser.add_argument("--resume", metavar="RUN_ID", help="finish or extend a run in .cache/")
+    parser.add_argument("--redo", nargs="*", default=[], help="with --resume: rerun these systems")
     args = parser.parse_args()
     args.run_id = args.resume or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_dir = CACHE_DIR / args.dataset / args.mode / "runs" / args.run_id
@@ -434,6 +539,13 @@ def main() -> None:
 
     status_path = run_dir / "status.json"
     saved = json.loads(status_path.read_text()) if status_path.exists() else {}
+    for record in saved.values():  # records from before per-system commits: the run's commit
+        record.setdefault("git_commit", args.environment.get("git_commit"))
+        record.setdefault("git_dirty", args.environment.get("git_dirty"))
+    for name in args.redo:  # forget earlier results so the system runs again
+        saved.pop(name, None)
+        for stale in run_dir.glob(f"{name}.*"):
+            stale.unlink()
     records: dict[str, dict[str, Any]] = {}
     for system in systems:
         out = run_dir / f"{system.name}.jsonl"
@@ -451,7 +563,12 @@ def main() -> None:
         records[system.name] = record
         write_json(status_path, {**saved, **records})
         log(f"{system.name}: {record['status']}")
-    summarise(systems, records, run_dir, args)
+    # Summarise every system this run has a record for, not only the ones just run.
+    all_records = {**saved, **records}
+    summarised = [s for s in SYSTEMS if s.name in all_records]
+    for s in summarised:
+        resume_record(s, all_records[s.name], run_dir / f"{s.name}.jsonl")
+    summarise(summarised, all_records, run_dir, args)
 
 
 if __name__ == "__main__":

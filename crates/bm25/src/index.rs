@@ -43,11 +43,48 @@
 //!
 //! One big vector per word is much cheaper than a small `Vec` per posting:
 //! fewer allocations, and the numbers sit next to each other in memory.
+//!
+//! # Variants
+//!
+//! [`Variant::Okapi`] (the default) is the formula above. [`Variant::Lucene`] is
+//! the one used by Lucene, Elasticsearch and `bm25s` (`method="lucene"`):
+//!
+//! ```text
+//! idf(t)  = ln(1 + (N − df + 0.5) / (df + 0.5))       never negative, no epsilon
+//! term    = idf(t) · tf / (tf + k1·(1 − b + b·|d|/avgdl))   no (k1 + 1) factor
+//! ```
+//!
+//! Dropping `(k1 + 1)` multiplies every score by the same constant, so it does
+//! not change rankings; it is kept out so scores match `bm25s` directly.
+//! The Lucene variant was added after seeing SciFact test results
+//! (docs/projects/01b-bm25-comparison.md), so SciFact is not a fair test of it.
 
 use std::collections::HashMap;
 use std::fmt;
 
 use crate::topk::{Hit, top_k};
+
+/// Which BM25 formula to score with. See the module docs.
+///
+/// `#[default]` marks the variant that `Variant::default()` returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Variant {
+    /// `rank_bm25.BM25Okapi`: Okapi IDF with the epsilon floor. The default.
+    #[default]
+    Okapi,
+    /// Lucene / `bm25s` `method="lucene"`: `ln(1 + …)` IDF, TF part without `(k1 + 1)`.
+    Lucene,
+}
+
+impl Variant {
+    /// Lowercase name used on the command line and in run metadata.
+    pub fn name(self) -> &'static str {
+        match self {
+            Variant::Okapi => "okapi",
+            Variant::Lucene => "lucene",
+        }
+    }
+}
 
 /// BM25 tuning knobs. Defaults match `rank_bm25.BM25Okapi`.
 ///
@@ -59,8 +96,10 @@ pub struct Bm25Params {
     pub k1: f64,
     /// How much long documents are penalised: 0 = not at all, 1 = fully.
     pub b: f64,
-    /// Floor for negative IDFs, as a fraction of the average IDF.
+    /// Floor for negative IDFs, as a fraction of the average IDF (Okapi only).
     pub epsilon: f64,
+    /// Which formula to use.
+    pub variant: Variant,
 }
 
 impl Default for Bm25Params {
@@ -69,6 +108,7 @@ impl Default for Bm25Params {
             k1: 1.5,
             b: 0.75,
             epsilon: 0.25,
+            variant: Variant::Okapi,
         }
     }
 }
@@ -237,7 +277,7 @@ impl Bm25Index {
         } else {
             total_len as f64 / f64::from(num_docs)
         };
-        compute_idf(&mut terms, f64::from(num_docs), params.epsilon);
+        compute_idf(&mut terms, f64::from(num_docs), &params);
 
         Ok(Self {
             params,
@@ -254,7 +294,12 @@ impl Bm25Index {
     pub fn scores(&self, query: &[String]) -> Vec<f64> {
         let mut scores = vec![0.0_f64; self.doc_lens.len()];
         // Destructuring: pull fields out of the struct into local variables.
-        let Bm25Params { k1, b, .. } = self.params;
+        let Bm25Params { k1, b, variant, .. } = self.params;
+        // Okapi multiplies the TF part by (k1 + 1); Lucene does not.
+        let tf_scale = match variant {
+            Variant::Okapi => k1 + 1.0,
+            Variant::Lucene => 1.0,
+        };
 
         // Term-at-a-time: handle one query word fully, then the next.
         for token in query {
@@ -267,8 +312,9 @@ impl Bm25Index {
                 let doc = posting.doc as usize; // u32 → usize never loses data
                 let tf = f64::from(posting.tf);
                 let dl = f64::from(self.doc_lens[doc]);
-                // Same operation order as rank_bm25, so results match exactly.
-                let numerator = tf * (k1 + 1.0);
+                // Same operation order as rank_bm25 (and bm25s for Lucene),
+                // so results match exactly.
+                let numerator = tf * tf_scale;
                 let denominator = tf + k1 * (1.0 - b + b * dl / self.avgdl);
                 scores[doc] += entry.idf * (numerator / denominator);
             }
@@ -352,15 +398,23 @@ impl Bm25Index {
     }
 }
 
-/// Fills in the IDF of every term, using `rank_bm25`'s epsilon rule.
+/// Fills in the IDF of every term: Lucene's formula, or Okapi with `rank_bm25`'s epsilon rule.
 ///
 /// `terms: &mut [TermEntry]` is a *mutable borrow*: this function may change
 /// the entries but does not own them. Only one mutable borrow can exist at a
 /// time, which is how Rust rules out data races at compile time.
-fn compute_idf(terms: &mut [TermEntry], num_docs: f64, epsilon: f64) {
+fn compute_idf(terms: &mut [TermEntry], num_docs: f64, params: &Bm25Params) {
     if terms.is_empty() {
         return;
     }
+    if params.variant == Variant::Lucene {
+        for entry in terms.iter_mut() {
+            let df = entry.postings.len() as f64;
+            entry.idf = (1.0 + (num_docs - df + 0.5) / (df + 0.5)).ln();
+        }
+        return;
+    }
+    let epsilon = params.epsilon;
     let mut idf_sum = 0.0;
     for entry in terms.iter_mut() {
         let df = entry.postings.len() as f64;

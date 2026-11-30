@@ -13,6 +13,6 @@ pub mod proximity;
 pub mod run_file;
 pub mod topk;
 
-pub use index::{Bm25Error, Bm25Index, Bm25Params, Posting};
+pub use index::{Bm25Error, Bm25Index, Bm25Params, Posting, Variant};
 pub use proximity::ProximityParams;
 pub use topk::{Hit, sort_hits, top_k};

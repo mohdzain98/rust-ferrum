@@ -132,3 +132,21 @@ Each test split is run **once per mode**. Tuning never touches test.
 4. Matched on NFCorpus, FiQA and ArguAna.
 5. Defaults, then tuned.
 6. Write-up in `experiments/bm25-compare/` and a summary in the READMEs.
+
+## 8. Changes after stage 1 (SciFact matched), 2026-11-30
+
+Recorded here because each was decided **after** seeing SciFact test results.
+
+1. **Lucene variant of ours** (`--variant lucene`, system `ours-lucene`).
+   - Stage 1 showed six libraries with our tokens all at nDCG@10 0.6646 against our 0.6519, which points to the BM25 variant.
+   - The option matches Lucene/`bm25s` exactly: `ln(1 + (N−n+.5)/(n+.5))` IDF and no `(k1+1)` factor. It is checked against bm25s scores in `crates/bm25/tests/rank_bm25_reference.rs` and against bm25s rankings in `score_check.csv`. Okapi stays the default.
+   - **SciFact is not a fair test of this choice.** NFCorpus and FiQA (test splits unused so far) are the confirmation. Matching the Lucene libraries only closes the gap; beating them would need tokenization, tuning or title weighting.
+2. **Orama adapter fixed; score marked unverified.**
+   - Orama's own tokenizer returns each word once per text, and its index depends on it: every returned token adds 1 to the word's document count, and tf is stored as `count / tokens`.
+   - The stage-1 adapter returned repeated tokens, which inflated document counts and broke the IDF. The adapter now returns unique tokens.
+   - Even so, Orama ignores repeated words (tf = 1 / unique words) and prefix-matches, so it stays `approximate`. Its status is `unverified` until the investigation ends.
+3. **Pass-to-pass spread** of p50 and p95 is now reported (`docs/formats.md` section 7).
+4. **5-query time probe** before each timing run.
+   - A system whose single timed pass is projected over 2 h is recorded as `timeout` without running.
+   - A system projected over 30 min runs with 1 timed pass, 1 build and 1 memory run.
+5. **Per-system git commit** in `status.csv`, since `--resume` can add systems to a run made on an earlier commit.

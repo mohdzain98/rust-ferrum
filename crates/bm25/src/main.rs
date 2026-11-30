@@ -15,10 +15,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use ferrum_ir_bm25::proximity::{DEFAULT_CANDIDATES, DEFAULT_WINDOW};
 use ferrum_ir_bm25::run_file::{MetaParams, MetaProximity, RunHit, RunLine, RunMeta, TokenLine};
-use ferrum_ir_bm25::{Bm25Error, Bm25Index, Bm25Params, Hit, ProximityParams};
+use ferrum_ir_bm25::{Bm25Error, Bm25Index, Bm25Params, Hit, ProximityParams, Variant};
 use ferrum_ir_common::beir::{Document, load_corpus, load_queries, read_jsonl};
 use ferrum_ir_common::tokenizer::{TOKENIZER_NAME, tokenize};
 
@@ -56,9 +56,20 @@ struct ParamArgs {
     /// Document-length normalisation, between 0 and 1.
     #[arg(long, default_value_t = 0.75)]
     b: f64,
-    /// Floor for negative IDFs, as a fraction of the average IDF.
+    /// Floor for negative IDFs, as a fraction of the average IDF (okapi only).
     #[arg(long, default_value_t = 0.25)]
     epsilon: f64,
+    /// BM25 formula: okapi (rank_bm25) or lucene (Lucene, bm25s).
+    #[arg(long, value_enum, default_value_t = VariantArg::Okapi)]
+    variant: VariantArg,
+}
+
+/// Command-line mirror of `Variant`. clap's `ValueEnum` derive turns the
+/// variants into the accepted values `okapi` and `lucene`.
+#[derive(Clone, Copy, ValueEnum)]
+enum VariantArg {
+    Okapi,
+    Lucene,
 }
 
 impl ParamArgs {
@@ -67,6 +78,10 @@ impl ParamArgs {
             k1: self.k1,
             b: self.b,
             epsilon: self.epsilon,
+            variant: match self.variant {
+                VariantArg::Okapi => Variant::Okapi,
+                VariantArg::Lucene => Variant::Lucene,
+            },
         }
     }
 }
@@ -244,6 +259,7 @@ fn run_search(args: &SearchArgs) -> AppResult {
             b: args.params.b,
             epsilon: args.params.epsilon,
             k: args.k,
+            variant: args.params.to_params().variant.name().to_string(),
             proximity: proximity.map(|p| MetaProximity {
                 alpha: p.alpha,
                 window: p.window,

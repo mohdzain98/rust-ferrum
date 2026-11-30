@@ -10,7 +10,7 @@
 //! ```
 //! The full SciFact comparison runs in `python/run.py`.
 
-use ferrum_ir_bm25::{Bm25Index, Bm25Params};
+use ferrum_ir_bm25::{Bm25Index, Bm25Params, Variant};
 
 const CORPUS: [&str; 5] = [
     "the cat sat on the mat",
@@ -91,7 +91,7 @@ fn custom_k1_and_b() {
     let index = index(Bm25Params {
         k1: 1.2,
         b: 0.5,
-        epsilon: 0.25,
+        ..Bm25Params::default()
     });
     assert_scores(
         &index.scores(&split("cat dog")),
@@ -127,4 +127,63 @@ fn zero_idf_word_gives_no_hits() {
     let index = Bm25Index::build(&docs, Bm25Params::default()).expect("build");
     assert_eq!(index.idf("cat"), Some(0.0));
     assert!(index.search(&split("cat"), 10).is_empty());
+}
+
+/// Lucene variant against `bm25s` 0.3.17 (`method="lucene"`), which scores in float32:
+/// ```python
+/// r = bm25s.BM25(k1=1.5, b=0.75, method="lucene"); r.index(corpus); r.get_scores(query)
+/// ```
+/// Tolerance is float32 precision, not exact equality.
+#[test]
+fn lucene_variant_matches_bm25s() {
+    let lucene = |k1, b| {
+        index(Bm25Params {
+            k1,
+            b,
+            variant: Variant::Lucene,
+            ..Bm25Params::default()
+        })
+    };
+    let close = |actual: &[f64], expected: &[f64]| {
+        for (doc, (a, e)) in actual.iter().zip(expected).enumerate() {
+            assert!(
+                (a - e).abs() <= 1e-6 * e.abs().max(1.0),
+                "doc {doc}: {a} vs bm25s {e}"
+            );
+        }
+    };
+    let index = lucene(1.5, 0.75);
+    close(
+        &index.scores(&split("the cat cat dog")),
+        &[
+            0.8152961730957031,
+            0.6249962449073792,
+            0.833431601524353,
+            0.27400490641593933,
+            0.0,
+        ],
+    );
+    close(
+        &index.scores(&split("the")),
+        &[
+            0.2596750259399414,
+            0.23816125094890594,
+            0.0,
+            0.27400490641593933,
+            0.0,
+        ],
+    );
+    close(
+        &lucene(1.2, 0.5).scores(&split("cat dog")),
+        &[
+            0.34367573261260986,
+            0.4221803545951843,
+            0.6873514652252197,
+            0.0,
+            0.0,
+        ],
+    );
+    // Lucene IDF is never negative: "the" (in 3 of 5 docs) keeps ln(1 + 2.5/3.5).
+    let idf_the = index.idf("the").expect("indexed");
+    assert!((idf_the - (1.0_f64 + 2.5 / 3.5).ln()).abs() < 1e-12);
 }

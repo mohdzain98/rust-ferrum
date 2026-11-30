@@ -117,7 +117,7 @@ Metric definitions:
 
 ```
 bm25 search   --corpus <PATH> --queries <PATH> --out <PATH>
-              [--k 100] [--k1 1.5] [--b 0.75] [--epsilon 0.25]
+              [--k 100] [--k1 1.5] [--b 0.75] [--epsilon 0.25] [--variant okapi|lucene]
               [--proximity <ALPHA> [--window 5] [--candidates 100]]
               [--system <NAME>]                # default: rust-bm25 or rust-bm25-proximity
 
@@ -129,6 +129,7 @@ bm25 tokenize --input <PATH> --out <PATH>
 ```
 
 - `search` writes `<out>` and `<out stem>.meta.json`.
+- `--variant okapi|lucene` (default `okapi`; on `search` and `query`) picks the BM25 formula. `lucene` matches Lucene and `bm25s`: `ln(1 + …)` IDF and no `(k1 + 1)` factor. `search` records it as `params.variant` in the meta file; older meta files without it are Okapi.
 - `--proximity <ALPHA>` turns on the twist: the BM25 top `--candidates` are re-scored with `bm25 + ALPHA · bonus`, where the bonus sums `max(0, min(idf(a), idf(b))) / gap²` over pairs of distinct query words at most `--window` tokens apart. `--window` and `--candidates` require `--proximity`.
 - Progress and errors go to stderr; `query` results go to stdout.
 - Exit codes: `0` success, `1` runtime error (missing file, bad JSON), `2` bad arguments.
@@ -180,10 +181,12 @@ As section 3, with these extra fields per line:
 ### Results (`experiments/bm25-compare/<dataset>/<mode>/`)
 - `results.csv`, one row per system:
   ```
-  system,library,runtime,mode,dataset,split,status,num_queries,ndcg@10,recall@10,p50_ms,p95_ms,index_ms,peak_mem_mb,peak_mem_min_mb,peak_mem_max_mb,overhead_us,dropped_identical,dropped_nonpositive,notes
+  system,library,runtime,mode,dataset,split,status,num_queries,ndcg@10,recall@10,p50_ms,p95_ms,p50_pass_min_ms,p50_pass_max_ms,p95_pass_min_ms,p95_pass_max_ms,index_ms,peak_mem_mb,peak_mem_min_mb,peak_mem_max_mb,overhead_us,dropped_identical,dropped_nonpositive,notes
   ```
-  `status` is `ok`, `approximate`, `not-matchable`, `not-tunable`, `failed` or `timeout`. Cells of runs that did not happen stay empty.
+  - `status` is `ok`, `approximate`, `unverified` (adapter under investigation), `not-matchable`, `not-tunable`, `failed` or `timeout`. Cells of runs that did not happen stay empty.
+  - `p50_ms`/`p95_ms` use each query's median over passes. The `*_pass_min/max_ms` columns are the lowest and highest p50 and p95 computed separately for each timed pass, i.e. the pass-to-pass spread.
 - `per_query.csv`: `system,query_id,ndcg@10,recall@10`.
 - `significance.csv`: `system,baseline,metric,mean_diff,wins,losses,ties,p_value,p_holm`. The baseline is `ours`, with Holm–Bonferroni correction across systems per metric.
-- `score_check.csv`: agreement with `rank_bm25` per system (`max_abs_score_diff`, `identical_top10_fraction`).
+- `score_check.csv`: agreement per system with each reference, `rank-bm25` (Okapi) and `bm25s` (Lucene): `system,reference,max_abs_score_diff,identical_top10_fraction`.
+- `status.csv`: `system,match,status,seconds,projected_seconds,git_commit,git_dirty,error`. `projected_seconds` comes from a 5-query probe run before each timing run; a system whose single timed pass is projected over 2 h is recorded as `timeout` without running.
 - `env.json`: as section 5, plus every runtime's version.

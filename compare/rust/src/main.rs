@@ -21,7 +21,7 @@ use std::time::Instant;
 
 use bm25::{Embedder, EmbedderBuilder, Scorer, Tokenizer};
 use clap::{Parser, ValueEnum};
-use ferrum_ir_bm25::{Bm25Index, Bm25Params};
+use ferrum_ir_bm25::{Bm25Index, Bm25Params, Variant};
 use serde::{Deserialize, Serialize};
 
 /// A word that occurs in no corpus, for the per-call overhead probe.
@@ -34,6 +34,8 @@ type AppResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 enum Library {
     /// This repo's `ferrum-ir-bm25`.
     Ours,
+    /// This repo's `ferrum-ir-bm25` with `Variant::Lucene` (added after SciFact test results).
+    OursLucene,
     /// The `bm25` crate.
     Bm25,
     /// The `bm25x` crate as published (multi-threaded index build).
@@ -47,6 +49,7 @@ impl Library {
     fn system(self) -> &'static str {
         match self {
             Library::Ours => "ours",
+            Library::OursLucene => "ours-lucene",
             Library::Bm25 => "bm25-crate",
             Library::Bm25x => "bm25x",
             Library::Bm25x1thread => "bm25x-1thread",
@@ -56,7 +59,7 @@ impl Library {
     /// (library name, pinned version); must match `Cargo.toml`.
     fn package(self) -> (&'static str, &'static str) {
         match self {
-            Library::Ours => ("ferrum-ir-bm25", "0.1.0"),
+            Library::Ours | Library::OursLucene => ("ferrum-ir-bm25", "0.1.0"),
             Library::Bm25 => ("bm25", "2.3.2"),
             Library::Bm25x => ("bm25x", "0.3.1"),
             Library::Bm25x1thread => ("bm25x", "0.3.1 (patched: 1 thread)"),
@@ -169,11 +172,16 @@ enum Engine {
 impl Engine {
     fn build(library: Library, docs: &Texts, k1: f64, b: f64) -> AppResult<Self> {
         Ok(match library {
-            Library::Ours => Engine::Ours(Bm25Index::build(
+            Library::Ours | Library::OursLucene => Engine::Ours(Bm25Index::build(
                 &docs.tokens,
                 Bm25Params {
                     k1,
                     b,
+                    variant: if library == Library::OursLucene {
+                        Variant::Lucene
+                    } else {
+                        Variant::Okapi
+                    },
                     ..Bm25Params::default()
                 },
             )?),
@@ -384,7 +392,14 @@ fn run(args: &Args) -> AppResult {
     let mut notes = Vec::new();
     let mut params = serde_json::json!({ "k1": k1, "b": b, "k": args.k });
     match args.library {
-        Library::Ours => params["epsilon"] = serde_json::json!(0.25),
+        Library::Ours => {
+            params["epsilon"] = serde_json::json!(0.25);
+            params["variant"] = serde_json::json!("okapi");
+        }
+        Library::OursLucene => {
+            params["variant"] = serde_json::json!("lucene");
+            notes.push("Lucene variant, added after seeing SciFact test results".to_string());
+        }
         Library::Bm25 => notes
             .push("words hashed to u32 (collisions possible); f32 scores; Lucene IDF".to_string()),
         Library::Bm25x | Library::Bm25x1thread => {

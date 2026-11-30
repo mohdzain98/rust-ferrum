@@ -42,11 +42,18 @@ pub struct MetaParams {
     pub b: f64,
     pub epsilon: f64,
     pub k: usize,
+    /// BM25 formula: "okapi" or "lucene". Older run files lack it, so it defaults to "okapi".
+    #[serde(default = "okapi")]
+    pub variant: String,
     /// Present only for runs with the proximity bonus.
     /// `Option<T>` is Rust's "maybe a value": `Some(x)` or `None`, like
     /// `x | None` in Python type hints, but the compiler makes you handle `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proximity: Option<MetaProximity>,
+}
+
+fn okapi() -> String {
+    "okapi".to_string()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
