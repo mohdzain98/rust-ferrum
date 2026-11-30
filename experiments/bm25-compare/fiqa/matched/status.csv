@@ -1,0 +1,17 @@
+system,match,status,seconds,projected_seconds,git_commit,git_dirty,error
+ours,exact-variant,ok,5.1,3.0,6ffaeca,False,
+ours-lucene,variant,ok,4.2,2.7,6ffaeca,False,
+bm25-crate,variant,ok,170.1,230.4,6ffaeca,False,
+bm25x,approximate,approximate,11.1,9.8,6ffaeca,False,
+bm25x-1thread,approximate,approximate,13.6,11.7,6ffaeca,False,
+rank-bm25,exact-variant,ok,507.5,463.4,6ffaeca,False,
+bm25-rs,exact-variant,ok,34.5,29.7,6ffaeca,True,
+bm25s,variant,ok,16.8,11.8,6ffaeca,True,
+bm25s-numba,variant,ok,21.9,9.8,6ffaeca,True,
+bm25-golang,variant,timeout,,13785.8,dd9690f,True,"not run (owner decision): ESTIMATE 230 min for warm-up + 5 timed passes + overhead probe, from a 5-query probe"
+okapibm25,variant,ok,61.5,96.7,dd9690f,True,
+wink-bm25-text-search,variant,ok,247.0,225.5,dd9690f,True,
+lunr,variant,ok,1124.8,903.8,dd9690f,True,
+fast-bm25,approximate,failed,1.4,,dd9690f,True,exit 3: library error: Error: Input text cannot be null or empty
+minisearch,approximate,approximate,505.0,449.5,dd9690f,True,
+orama,approximate,unverified,1662.8,5207.1,dd9690f,True,

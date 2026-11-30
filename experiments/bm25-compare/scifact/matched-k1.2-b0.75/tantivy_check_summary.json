@@ -1,0 +1,10 @@
+{
+  "queries": 300,
+  "max_abs_tantivy_vs_quantized_recompute": 1.5258789e-05,
+  "top100_identical_to_exhaustive": 292,
+  "top100_same_set_as_exhaustive": 293,
+  "max_cutoff_gap_where_sets_differ": 0.0,
+  "top10_differs_from_bm25s": 183,
+  "top10_differences_explained_by_quantization": 183,
+  "exact_length_recompute_top10_equals_bm25s": 300
+}

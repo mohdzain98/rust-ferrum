@@ -260,6 +260,49 @@ def project_seconds(
     )
 
 
+def skip_as_timeout(
+    system: System, inputs: list[str], out: Path, passes: int, builds: int
+) -> dict[str, Any]:
+    """Record a system as a timeout from its 5-query probe estimate, without timing it.
+
+    Reuses a probe saved in the run folder; otherwise runs the probe now.
+    """
+    probe_out = out.with_name(out.stem + ".probe.jsonl")
+    queries_path = Path(inputs[inputs.index("--queries") + 1])
+    if probe_out.with_suffix(".meta.json").exists():
+        meta = json.loads(probe_out.with_suffix(".meta.json").read_text())
+        latencies = [json.loads(line)["latency_us"] for line in probe_out.read_text().splitlines()]
+        num_queries = sum(
+            1 for line in queries_path.read_text(encoding="utf-8").splitlines() if line
+        )
+        projected = (
+            builds * meta["index_build_ms"] / 1e3
+            + (1 + passes) * num_queries * statistics.median(latencies) / 1e6
+            + 200 * meta["overhead_us"] / 1e6
+        )
+    else:
+        projected = project_seconds(system, inputs, out, passes, builds)
+    record: dict[str, Any] = {
+        "system": system.name,
+        "match": system.match,
+        "notes": [],
+        **git_state(),
+        "seconds": "",
+    }
+    if projected is None:
+        record.update(status="timeout", error="skipped by decision; probe failed, no estimate")
+        return record
+    record.update(
+        status="timeout",
+        projected_seconds=round(projected, 1),
+        error=(
+            f"not run (owner decision): ESTIMATE {projected / 60:.0f} min for warm-up + "
+            f"{passes} timed passes + overhead probe, from a 5-query probe"
+        ),
+    )
+    return record
+
+
 def run_timing(
     system: System, inputs: list[str], out: Path, passes: int, builds: int
 ) -> dict[str, Any]:
@@ -400,6 +443,16 @@ def check_tantivy(
         ),
         "top100_same_set_as_exhaustive": sum(
             r["top100_same_set_as_exhaustive"] == "true" for r in rows.values()
+        ),
+        # For queries whose top-100 set differs: the largest distance of a differing
+        # document's score from the cutoff score (near 0 = a tie at the cutoff).
+        "max_cutoff_gap_where_sets_differ": max(
+            (
+                float(r["max_cutoff_gap"])
+                for r in rows.values()
+                if r["top100_same_set_as_exhaustive"] != "true"
+            ),
+            default=0.0,
         ),
     }
     if "bm25s" in runs:
@@ -603,6 +656,13 @@ def main() -> None:
     parser.add_argument("--build-repeats", type=int, default=3)
     parser.add_argument("--resume", metavar="RUN_ID", help="finish or extend a run in .cache/")
     parser.add_argument("--redo", nargs="*", default=[], help="with --resume: rerun these systems")
+    parser.add_argument(
+        "--skip-timeout",
+        nargs="*",
+        default=[],
+        metavar="SYSTEM",
+        help="record these systems as timeouts from their 5-query probe estimate, without running",
+    )
     args = parser.parse_args()
     args.run_id = args.resume or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     # Output folder: "matched" at the stage-1 setting, else e.g. "matched-k1.2-b0.75".
@@ -620,7 +680,9 @@ def main() -> None:
         args.environment = env.capture(REPO_ROOT)  # before any output is written
         write_json(env_path, args.environment)
 
-    systems = [s for s in SYSTEMS if not args.systems or s.name in args.systems]
+    # Tantivy's k1 and b are fixed, so by default it only runs at k1 = 1.2, b = 0.75.
+    default = [s for s in SYSTEMS if s.name != "tantivy" or (args.k1, args.b) == (1.2, 0.75)]
+    systems = [s for s in SYSTEMS if s.name in args.systems] if args.systems else default
     log("building adapters (release)")
     build_all()
     corpus, queries = ensure_tokens(args.dataset, args.split)
@@ -640,6 +702,12 @@ def main() -> None:
     for system in systems:
         out = run_dir / f"{system.name}.jsonl"
         record = resume_record(system, saved.get(system.name), out)
+        if system.name in args.skip_timeout:
+            log(f"{system.name}: recorded as timeout from its probe estimate (not run)")
+            record = skip_as_timeout(system, inputs, out, args.timed_passes, args.build_repeats)
+            records[system.name] = record
+            write_json(status_path, {**saved, **records})
+            continue
         if record is None or not record.get("timing_done") and "status" not in record:
             log(f"{system.name}: timing run")
             record = run_timing(system, inputs, out, args.timed_passes, args.build_repeats)

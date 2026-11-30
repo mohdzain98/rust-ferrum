@@ -60,19 +60,23 @@ Single run each, same machine and data (run `20261129T105943Z`). Most of the que
 
 **Twist that failed:** a word-proximity bonus (tuned on train) gave +0.0006 nDCG@10 on test (p = 0.69) at 2.2× the median latency. [Write-up](experiments/bm25-proximity/notes.md).
 
-### BM25 vs other libraries (stage 1: SciFact, matched)
+### BM25 vs other libraries
 
-Our BM25 against 14 library configurations in Rust, Python, Go and JavaScript: same tokens, k1 1.5, b 0.75, single thread.
-- **Fastest median query:** 0.042 ms, against 0.050 ms for bm25s-numba (the next fastest), 9.3 ms for rank_bm25 and 499 ms for bm25-golang.
-- **Identical results** to rank_bm25 and bm25-rs (nDCG@10 0.6519).
-- **Lucene-IDF libraries score slightly higher:** 0.6646. That's +0.013, not significant after Holm correction (p = 0.19).
-- **Losses:**
-  - p95 latency to bm25s-numba (0.070 vs 0.075 ms);
-  - index build to bm25-golang and multi-threaded bm25x;
-  - memory to the bm25 crate and rank_bm25.
-- **Orama** scored 0.116 under matched inputs (prefix matching); still under investigation.
+Our BM25 against up to 15 library configurations in Rust, Python, Go and JavaScript, on the same tokens, single thread. **Overview: [experiments/bm25-compare/README.md](experiments/bm25-compare/README.md)** · notes: [SciFact](experiments/bm25-compare/scifact/matched/notes.md) · [NFCorpus](experiments/bm25-compare/nfcorpus/matched/notes.md) · [FiQA](experiments/bm25-compare/fiqa/matched/notes.md) · [SciFact k1 1.2 + Tantivy](experiments/bm25-compare/scifact/matched-k1.2-b0.75/notes.md) · [NFCorpus k1 1.2 + Tantivy](experiments/bm25-compare/nfcorpus/matched-k1.2-b0.75/notes.md) · [plan](docs/projects/01b-bm25-comparison.md).
 
-Run on uncommitted code; to be repeated on a clean commit. [Full results and issues](experiments/bm25-compare/scifact/matched/notes.md) · [plan](docs/projects/01b-bm25-comparison.md).
+| | SciFact k1 1.5 | NFCorpus k1 1.5 | FiQA k1 1.5 | SciFact k1 1.2 | NFCorpus k1 1.2 |
+|---|---|---|---|---|---|
+| ours (Okapi), nDCG@10 | 0.6519 | 0.3061 | 0.2168 | 0.6539 | 0.3041 |
+| Lucene-IDF libraries, nDCG@10 | 0.6646 | 0.3098 | 0.2337 | 0.6634 | 0.3059 |
+| Lucene vs Okapi (Holm p) | +0.013 (0.21) | +0.004 (1.0) | **+0.017 (0.003)** | +0.010 (0.54) | +0.002 (1.0) |
+| Fastest p50 | ours 0.042 ms | ours-lucene 0.009 ms | **bm25s-numba 0.214 ms** (ours-lucene 0.390) | ours-lucene 0.037 ms | ours-lucene 0.008 ms |
+
+- **Exact matches:** ours gives the same results as rank_bm25. The optional `--variant lucene` (added after seeing SciFact results) gives the same top 10 as bm25s on every query.
+- **Lucene IDF is ahead on every run, significant only on FiQA**, the largest corpus.
+- **Speed:** ours is fastest at p50 up to 5K documents. On FiQA (57.6K documents), bm25s-numba is 1.8× faster, though ours still builds the index fastest there.
+- **Losses:** index build (bm25-golang, multi-threaded bm25x), memory (bm25 crate, rank_bm25) and FiQA query latency (bm25s-numba).
+- **Tantivy 0.27** (fixed k1 1.2): within 0.002 of the other Lucene libraries. Fieldnorm rounding explains its top-10 differences from bm25s. Its median query is about 6× ours-lucene's, including the doc-ID lookup from its doc store.
+- **Kept failures:** fast-bm25 fails on FiQA (38 empty documents); bm25-golang is a FiQA timeout (230 min, estimated); Orama is marked unverified (0.012–0.17 nDCG@10).
 
 ## Layout
 

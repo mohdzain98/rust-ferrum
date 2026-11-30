@@ -150,6 +150,7 @@ Recorded here because each was decided **after** seeing SciFact test results.
    - A system whose single timed pass is projected over 2 h is recorded as `timeout` without running.
    - A system projected over 30 min runs with 1 timed pass, 1 build and 1 memory run.
 5. **Per-system git commit** in `status.csv`, since `--resume` can add systems to a run made on an earlier commit.
+6. **`--skip-timeout <system>`** (added for FiQA, owner decision): it records the system as `timeout` from its saved probe, without running it. The error text labels the projected time as an ESTIMATE. It was used for bm25-golang on FiQA (230 min projected).
 
 ## 9. Stage 2: Tantivy (planned 2026-11-30, after the Lucene checkpoint; revised the same day, marked *[rev2]*)
 

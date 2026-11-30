@@ -150,7 +150,7 @@ fn main() -> AppResult {
     let mut out = BufWriter::new(File::create(&args.out)?);
     writeln!(
         out,
-        "query_id,tantivy_top10,quantized_top10,exact_top10,max_abs_tantivy_vs_quantized,top{k}_identical_to_exhaustive,top{k}_same_set_as_exhaustive",
+        "query_id,tantivy_top10,quantized_top10,exact_top10,max_abs_tantivy_vs_quantized,top{k}_identical_to_exhaustive,top{k}_same_set_as_exhaustive,max_cutoff_gap",
         k = args.k
     )?;
     let (mut identical, mut same_set, mut worst) = (0usize, 0usize, 0.0_f32);
@@ -166,7 +166,10 @@ fn main() -> AppResult {
             .map(|&(d, s)| (s - stats.score(tokens, d, true)).abs())
             .fold(0.0_f32, f32::max);
         worst = worst.max(max_diff);
-        let exhaustive = stats.top_k(tokens, &docs.ids, args.k, true);
+        // One extra hit so the score just below the cutoff is known.
+        let mut exhaustive = stats.top_k(tokens, &docs.ids, args.k + 1, true);
+        let below_cutoff = (exhaustive.len() > args.k).then(|| exhaustive[args.k].1);
+        exhaustive.truncate(args.k);
         let exact = stats.top_k(tokens, &docs.ids, 10, false);
         let list_same = tantivy
             .iter()
@@ -176,11 +179,25 @@ fn main() -> AppResult {
         let mut b: Vec<usize> = exhaustive.iter().map(|h| h.0).collect();
         a.sort_unstable();
         b.sort_unstable();
+        // When the sets differ: how far is each differing document's quantized score
+        // from the cutoff (the lower of the 100th and 101st exhaustive scores)?
+        let cutoff = exhaustive
+            .last()
+            .map(|h| h.1)
+            .into_iter()
+            .chain(below_cutoff)
+            .fold(f32::INFINITY, f32::min);
+        let max_cutoff_gap = a
+            .iter()
+            .filter(|d| !b.contains(d))
+            .chain(b.iter().filter(|d| !a.contains(d)))
+            .map(|&d| (stats.score(tokens, d, true) - cutoff).abs())
+            .fold(0.0_f32, f32::max);
         identical += usize::from(list_same);
         same_set += usize::from(a == b);
         writeln!(
             out,
-            "{query_id},{},{},{},{max_diff},{list_same},{}",
+            "{query_id},{},{},{},{max_diff},{list_same},{},{max_cutoff_gap}",
             ids_of(&tantivy, &docs.ids, 10),
             ids_of(&exhaustive, &docs.ids, 10),
             ids_of(&exact, &docs.ids, 10),
