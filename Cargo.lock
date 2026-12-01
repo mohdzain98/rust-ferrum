@@ -275,6 +275,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrum-ir-word2vec"
+version = "0.1.0"
+dependencies = [
+ "clap",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
