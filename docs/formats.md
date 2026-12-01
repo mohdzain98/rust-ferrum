@@ -193,3 +193,20 @@ As section 3, with these extra fields per line:
 - Folders: `<mode>/` at k1 = 1.5, b = 0.75; `<mode>-k<k1>-b<b>/` otherwise (e.g. `matched-k1.2-b0.75/`).
 - `status.csv`: `system,match,status,seconds,projected_seconds,git_commit,git_dirty,error`. `projected_seconds` comes from a 5-query probe run before each timing run; a system whose single timed pass is projected over 2 h is recorded as `timeout` without running.
 - `env.json`: as section 5, plus every runtime's version.
+
+## 8. Word2vec data and vectors (`docs/projects/02-word2vec.md`)
+
+Written by `python/prepare_word2vec.py` into `data/word2vec/` (git-ignored):
+
+| File | Content |
+|---|---|
+| `text8.txt` | the text8 corpus as distributed: one line of lowercase a–z words separated by single spaces. `simple-v1` is the identity on it; `prepare_word2vec.py` checks this |
+| `text8.heldout.txt` | the same corpus with every held-out word removed (the words before and after it become neighbours) |
+| `heldout.txt` | the held-out words, one per line, sorted |
+| `eval/wordsim353.tsv`, `eval/simlex999.tsv`, `eval/rw.tsv` | header `word1\tword2\tscore`, then one pair per line. Each word is passed through `simple-v1`; a pair is dropped if either word does not give exactly one token |
+| `eval/analogies.txt` | Google analogies in gensim's `questions-words.txt` format (`: section` lines, then `a b c d`), lowercased |
+| `manifest.json` | source URL (or gensim version for bundled files), SHA-256, counts, dropped pairs, held-out seed and fraction |
+
+**Held-out words:** the words of WordSim-353 and SimLex-999 that occur at least 5 times in text8; 10% of them are drawn with Python `random.Random(seed=13)` from the sorted list.
+
+**Vector file** (written by Rust and by the gensim baseline): word2vec **text format**. The first line is `<vocab size> <dim>`; then one line per word, `word v1 … vdim`, separated by single spaces. Values are printed with enough digits to round-trip `f32`. Words appear in vocabulary order (count descending). gensim reads it with `KeyedVectors.load_word2vec_format(path, binary=False)`.
