@@ -17,4 +17,4 @@ See [docs/projects/01-bm25.md](docs/projects/01-bm25.md#milestones). Done. Basel
 
 ## Project 1b: library comparison
 
-🚧 Planned: our BM25 against Rust, Python, Go and JS libraries on SciFact, NFCorpus, FiQA and ArguAna. Plan: [docs/projects/01b-bm25-comparison.md](docs/projects/01b-bm25-comparison.md).
+🚧 Matched mode done on SciFact, NFCorpus, FiQA and ArguAna (results: [experiments/bm25-compare/](experiments/bm25-compare/README.md)); defaults and tuned modes next. Plan: [docs/projects/01b-bm25-comparison.md](docs/projects/01b-bm25-comparison.md).
