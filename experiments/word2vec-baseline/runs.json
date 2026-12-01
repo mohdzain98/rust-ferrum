@@ -1,0 +1,506 @@
+[
+  {
+    "system": "ours",
+    "seed": 1,
+    "scores": {
+      "vectors": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/vectors/ours-seed1.txt",
+      "vocab_size": 71290,
+      "dim": 100,
+      "wordsim353": {
+        "spearman": 0.6725481534502454,
+        "pairs": 353,
+        "covered": 351
+      },
+      "simlex999": {
+        "spearman": 0.3173041089169139,
+        "pairs": 999,
+        "covered": 992
+      },
+      "rw": {
+        "spearman": 0.3901148866300237,
+        "pairs": 2014,
+        "covered": 951
+      },
+      "analogies": {
+        "accuracy": 0.27705166320749425,
+        "answered": 17827,
+        "semantic": 0.2076591154261057,
+        "semantic_answered": 7416,
+        "syntactic": 0.32648160599366055,
+        "syntactic_answered": 10411
+      }
+    },
+    "meta": {
+      "system": "ferrum-ir-word2vec",
+      "version": "0.1.0",
+      "corpus": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/text8.txt",
+      "params": {
+        "dim": 100,
+        "window": 5,
+        "negative": 5,
+        "ns_exponent": 0.75,
+        "sample": 0.001,
+        "alpha": 0.025,
+        "min_alpha": 0.0001,
+        "epochs": 5,
+        "seed": 1,
+        "eval_pairs": 0
+      },
+      "min_count": 5,
+      "threads": 1,
+      "vocab_size": 71290,
+      "raw_words": 17005207,
+      "read_seconds": 0.060267791,
+      "vocab_seconds": 1.2542830839999999,
+      "train_seconds": 286.635785375,
+      "epochs": [
+        {
+          "epoch": 1,
+          "trained_words": 12505896,
+          "pairs": 75011388,
+          "mean_loss": 2.1711263684204933,
+          "eval_loss": null,
+          "wrong_skip_rate": 8.724313723421544e-06,
+          "wrong_skip_loss": 0.0003560090033555257,
+          "lr": 0.020021524,
+          "seconds": 58.346951
+        },
+        {
+          "epoch": 2,
+          "trained_words": 12506332,
+          "pairs": 75012052,
+          "mean_loss": 2.111050504929796,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.3774605542409796e-05,
+          "wrong_skip_loss": 0.0005845983497140476,
+          "lr": 0.015041525,
+          "seconds": 60.642485792
+        },
+        {
+          "epoch": 3,
+          "trained_words": 12505533,
+          "pairs": 75018583,
+          "mean_loss": 2.1190811235875167,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.356217557042357e-05,
+          "wrong_skip_loss": 0.0005505205262883961,
+          "lr": 0.010061525,
+          "seconds": 56.861051875
+        },
+        {
+          "epoch": 4,
+          "trained_words": 12506745,
+          "pairs": 75029743,
+          "mean_loss": 2.14250109355257,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.2054943658468319e-05,
+          "wrong_skip_loss": 0.0004874894171032474,
+          "lr": 0.005081525,
+          "seconds": 55.445233583
+        },
+        {
+          "epoch": 5,
+          "trained_words": 12505370,
+          "pairs": 75015034,
+          "mean_loss": 2.191892317996912,
+          "eval_loss": null,
+          "wrong_skip_rate": 9.991451782627994e-06,
+          "wrong_skip_loss": 0.0004004471863535626,
+          "lr": 0.000101523474,
+          "seconds": 55.332268542
+        }
+      ]
+    }
+  },
+  {
+    "system": "gensim",
+    "seed": 1,
+    "scores": {
+      "vectors": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/vectors/gensim-seed1.txt",
+      "vocab_size": 71290,
+      "dim": 100,
+      "wordsim353": {
+        "spearman": 0.6870287793036726,
+        "pairs": 353,
+        "covered": 351
+      },
+      "simlex999": {
+        "spearman": 0.31182415783714984,
+        "pairs": 999,
+        "covered": 992
+      },
+      "rw": {
+        "spearman": 0.38376082974965425,
+        "pairs": 2014,
+        "covered": 951
+      },
+      "analogies": {
+        "accuracy": 0.2836708363717956,
+        "answered": 17827,
+        "semantic": 0.22842502696871628,
+        "semantic_answered": 7416,
+        "syntactic": 0.32302372490634906,
+        "syntactic_answered": 10411
+      }
+    },
+    "meta": {
+      "system": "gensim",
+      "version": "4.4.0",
+      "corpus": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/text8.txt",
+      "params": {
+        "dim": 100,
+        "window": 5,
+        "negative": 5,
+        "ns_exponent": 0.75,
+        "sample": 0.001,
+        "alpha": 0.025,
+        "min_alpha": 0.0001,
+        "epochs": 5,
+        "seed": 1
+      },
+      "min_count": 5,
+      "threads": 1,
+      "vocab_size": 71290,
+      "raw_words": 17005207,
+      "vocab_seconds": 2.5110162089695223,
+      "train_seconds": 312.761953542009,
+      "pythonhashseed": "0"
+    }
+  },
+  {
+    "system": "ours",
+    "seed": 2,
+    "scores": {
+      "vectors": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/vectors/ours-seed2.txt",
+      "vocab_size": 71290,
+      "dim": 100,
+      "wordsim353": {
+        "spearman": 0.6739606537730407,
+        "pairs": 353,
+        "covered": 351
+      },
+      "simlex999": {
+        "spearman": 0.3072330998096001,
+        "pairs": 999,
+        "covered": 992
+      },
+      "rw": {
+        "spearman": 0.38390562098929787,
+        "pairs": 2014,
+        "covered": 951
+      },
+      "analogies": {
+        "accuracy": 0.2789027879059853,
+        "answered": 17827,
+        "semantic": 0.2168284789644013,
+        "semantic_answered": 7416,
+        "syntactic": 0.3231197771587744,
+        "syntactic_answered": 10411
+      }
+    },
+    "meta": {
+      "system": "ferrum-ir-word2vec",
+      "version": "0.1.0",
+      "corpus": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/text8.txt",
+      "params": {
+        "dim": 100,
+        "window": 5,
+        "negative": 5,
+        "ns_exponent": 0.75,
+        "sample": 0.001,
+        "alpha": 0.025,
+        "min_alpha": 0.0001,
+        "epochs": 5,
+        "seed": 2,
+        "eval_pairs": 0
+      },
+      "min_count": 5,
+      "threads": 1,
+      "vocab_size": 71290,
+      "raw_words": 17005207,
+      "read_seconds": 0.017137875,
+      "vocab_seconds": 1.147398042,
+      "train_seconds": 283.670117667,
+      "epochs": [
+        {
+          "epoch": 1,
+          "trained_words": 12507587,
+          "pairs": 75028376,
+          "mean_loss": 2.171283852382097,
+          "eval_loss": null,
+          "wrong_skip_rate": 8.431068096398538e-06,
+          "wrong_skip_loss": 0.00034316103623519467,
+          "lr": 0.020021524,
+          "seconds": 55.79596375
+        },
+        {
+          "epoch": 2,
+          "trained_words": 12504234,
+          "pairs": 75020430,
+          "mean_loss": 2.111060381436964,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.3899767453844156e-05,
+          "wrong_skip_loss": 0.0005850574357387166,
+          "lr": 0.015041525,
+          "seconds": 55.51589225
+        },
+        {
+          "epoch": 3,
+          "trained_words": 12507053,
+          "pairs": 75023692,
+          "mean_loss": 2.1192928904070074,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.3241067028640455e-05,
+          "wrong_skip_loss": 0.0005354380426006609,
+          "lr": 0.010061525,
+          "seconds": 55.592933334
+        },
+        {
+          "epoch": 4,
+          "trained_words": 12505182,
+          "pairs": 75003996,
+          "mean_loss": 2.142880046521452,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.2254773748141277e-05,
+          "wrong_skip_loss": 0.0004961402579788887,
+          "lr": 0.005081525,
+          "seconds": 58.148655167
+        },
+        {
+          "epoch": 5,
+          "trained_words": 12507279,
+          "pairs": 75014619,
+          "mean_loss": 2.192047824549234,
+          "eval_loss": null,
+          "wrong_skip_rate": 9.729063353650257e-06,
+          "wrong_skip_loss": 0.00038970216253551593,
+          "lr": 0.000101523474,
+          "seconds": 58.60817075
+        }
+      ]
+    }
+  },
+  {
+    "system": "gensim",
+    "seed": 2,
+    "scores": {
+      "vectors": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/vectors/gensim-seed2.txt",
+      "vocab_size": 71290,
+      "dim": 100,
+      "wordsim353": {
+        "spearman": 0.6788891421291989,
+        "pairs": 353,
+        "covered": 351
+      },
+      "simlex999": {
+        "spearman": 0.3129218641411698,
+        "pairs": 999,
+        "covered": 992
+      },
+      "rw": {
+        "spearman": 0.3891613253201205,
+        "pairs": 2014,
+        "covered": 951
+      },
+      "analogies": {
+        "accuracy": 0.28148314354630616,
+        "answered": 17827,
+        "semantic": 0.2231661272923409,
+        "semantic_answered": 7416,
+        "syntactic": 0.32302372490634906,
+        "syntactic_answered": 10411
+      }
+    },
+    "meta": {
+      "system": "gensim",
+      "version": "4.4.0",
+      "corpus": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/text8.txt",
+      "params": {
+        "dim": 100,
+        "window": 5,
+        "negative": 5,
+        "ns_exponent": 0.75,
+        "sample": 0.001,
+        "alpha": 0.025,
+        "min_alpha": 0.0001,
+        "epochs": 5,
+        "seed": 2
+      },
+      "min_count": 5,
+      "threads": 1,
+      "vocab_size": 71290,
+      "raw_words": 17005207,
+      "vocab_seconds": 2.66645887499908,
+      "train_seconds": 329.2268643330317,
+      "pythonhashseed": "0"
+    }
+  },
+  {
+    "system": "ours",
+    "seed": 3,
+    "scores": {
+      "vectors": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/vectors/ours-seed3.txt",
+      "vocab_size": 71290,
+      "dim": 100,
+      "wordsim353": {
+        "spearman": 0.6937294144302377,
+        "pairs": 353,
+        "covered": 351
+      },
+      "simlex999": {
+        "spearman": 0.307989131258452,
+        "pairs": 999,
+        "covered": 992
+      },
+      "rw": {
+        "spearman": 0.3824852171144918,
+        "pairs": 2014,
+        "covered": 951
+      },
+      "analogies": {
+        "accuracy": 0.28406349918662704,
+        "answered": 17827,
+        "semantic": 0.2187162891046386,
+        "semantic_answered": 7416,
+        "syntactic": 0.3306118528479493,
+        "syntactic_answered": 10411
+      }
+    },
+    "meta": {
+      "system": "ferrum-ir-word2vec",
+      "version": "0.1.0",
+      "corpus": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/text8.txt",
+      "params": {
+        "dim": 100,
+        "window": 5,
+        "negative": 5,
+        "ns_exponent": 0.75,
+        "sample": 0.001,
+        "alpha": 0.025,
+        "min_alpha": 0.0001,
+        "epochs": 5,
+        "seed": 3,
+        "eval_pairs": 0
+      },
+      "min_count": 5,
+      "threads": 1,
+      "vocab_size": 71290,
+      "raw_words": 17005207,
+      "read_seconds": 0.018225875,
+      "vocab_seconds": 1.270846417,
+      "train_seconds": 296.924551125,
+      "epochs": [
+        {
+          "epoch": 1,
+          "trained_words": 12507193,
+          "pairs": 75025561,
+          "mean_loss": 2.171229008099683,
+          "eval_loss": null,
+          "wrong_skip_rate": 8.871625708290363e-06,
+          "wrong_skip_loss": 0.00036024750987743835,
+          "lr": 0.020021524,
+          "seconds": 59.188986709
+        },
+        {
+          "epoch": 2,
+          "trained_words": 12507476,
+          "pairs": 75015939,
+          "mean_loss": 2.1112159183248296,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.3965168805356662e-05,
+          "wrong_skip_loss": 0.000591925006304305,
+          "lr": 0.015041525,
+          "seconds": 59.426993959
+        },
+        {
+          "epoch": 3,
+          "trained_words": 12507454,
+          "pairs": 75025934,
+          "mean_loss": 2.1192969302271907,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.3082809508261326e-05,
+          "wrong_skip_loss": 0.0005328801281897977,
+          "lr": 0.010061525,
+          "seconds": 56.432778291
+        },
+        {
+          "epoch": 4,
+          "trained_words": 12505483,
+          "pairs": 74995446,
+          "mean_loss": 2.1428152448230784,
+          "eval_loss": null,
+          "wrong_skip_rate": 1.1780224213301067e-05,
+          "wrong_skip_loss": 0.00047808531552279566,
+          "lr": 0.005081525,
+          "seconds": 59.893940583
+        },
+        {
+          "epoch": 5,
+          "trained_words": 12506666,
+          "pairs": 75018637,
+          "mean_loss": 2.1917476793850716,
+          "eval_loss": null,
+          "wrong_skip_rate": 9.532881766631604e-06,
+          "wrong_skip_loss": 0.0003822672034549428,
+          "lr": 0.000101523474,
+          "seconds": 61.9744535
+        }
+      ]
+    }
+  },
+  {
+    "system": "gensim",
+    "seed": 3,
+    "scores": {
+      "vectors": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/vectors/gensim-seed3.txt",
+      "vocab_size": 71290,
+      "dim": 100,
+      "wordsim353": {
+        "spearman": 0.6831684075963238,
+        "pairs": 353,
+        "covered": 351
+      },
+      "simlex999": {
+        "spearman": 0.3036948359961476,
+        "pairs": 999,
+        "covered": 992
+      },
+      "rw": {
+        "spearman": 0.3758213806536127,
+        "pairs": 2014,
+        "covered": 951
+      },
+      "analogies": {
+        "accuracy": 0.2818758063611376,
+        "answered": 17827,
+        "semantic": 0.22586299892125136,
+        "semantic_answered": 7416,
+        "syntactic": 0.3217750456248199,
+        "syntactic_answered": 10411
+      }
+    },
+    "meta": {
+      "system": "gensim",
+      "version": "4.4.0",
+      "corpus": "/Users/mohdzain/Documents/GitHub/rust-ferrum/data/word2vec/text8.txt",
+      "params": {
+        "dim": 100,
+        "window": 5,
+        "negative": 5,
+        "ns_exponent": 0.75,
+        "sample": 0.001,
+        "alpha": 0.025,
+        "min_alpha": 0.0001,
+        "epochs": 5,
+        "seed": 3
+      },
+      "min_count": 5,
+      "threads": 1,
+      "vocab_size": 71290,
+      "raw_words": 17005207,
+      "vocab_seconds": 2.5442052090074867,
+      "train_seconds": 327.5101942080073,
+      "pythonhashseed": "0"
+    }
+  }
+]

@@ -11,7 +11,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-PACKAGES = ["rank-bm25", "numpy", "pytrec-eval-terrier"]
+PACKAGES = ["rank-bm25", "numpy", "pytrec-eval-terrier", "gensim", "scipy"]
 
 
 def _command(args: list[str], cwd: Path | None = None) -> str | None:
