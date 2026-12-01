@@ -1,6 +1,6 @@
 # Project 2: `word2vec` implementation plan
 
-**Status:** 🚧 in progress. Plan approved 2026-12-01: text8, gensim as reference, all four evaluation sets.
+**Status:** ✅ done (2026-12-01). Same quality as gensim on text8 and 1.12× faster training; character n-grams give held-out words useful vectors (ρ 0.38 / 0.32 vs −0.09 / 0.02 for a mean-vector fallback), at a cost on seen words. Results: [baseline](../../experiments/word2vec-baseline/notes.md), [n-grams](../../experiments/word2vec-ngrams/notes.md), [crate README](../../crates/word2vec/README.md).
 **Crates:** `crates/word2vec` (new), `crates/common` · **Harness:** `python/`
 **Done when (CLAUDE.md):** a word-similarity score and the training time are reported, including tests on unseen words.
 
@@ -111,17 +111,18 @@ Stochastic gradient descent updates $v_w$, $u_c$ and every $u_{n_i}$ after each 
 
 ## Milestones
 
-| | Milestone |
-|---|---|
-| M0 | Plan approved; formats added to `docs/formats.md` (vector file, training log, eval output) |
-| M1 | Data: text8 and evaluation sets downloaded with checksums; held-out word list fixed with a seed |
-| M2 | Crate scaffold `crates/word2vec` (`ferrum-ir-word2vec`, binary `word2vec`); vocabulary and subsampling, with tests |
-| M3 | RNG, negative-sampling table, dynamic window, training pairs, with tests |
-| M4 | Skip-gram with negative sampling: SGD step, gradient check, loss logging |
-| M5 | Save/load (text format), nearest neighbours, CLI `train`, `neighbors` |
-| M6 | gensim baseline and `evaluate_vectors.py`; text8 runs, 3 seeds each; `experiments/word2vec-baseline/` |
-| M7 | Twist: character n-grams; unseen-word experiment; `experiments/word2vec-ngrams/` |
-| M8 | Write-up, crate README, ✅ in `ROADMAP.md` |
+| | Milestone | Status |
+|---|---|---|
+| M0 | Plan approved; formats added to `docs/formats.md` (vector file, training log, eval output) | ✅ |
+| M1 | Data: text8 and evaluation sets downloaded with checksums; held-out word list fixed with a seed | ✅ |
+| M2 | Crate scaffold `crates/word2vec` (`ferrum-ir-word2vec`, binary `word2vec`); vocabulary and subsampling, with tests | ✅ vocabulary equals gensim's (71,290 words) |
+| M3 | RNG, negative-sampling table, dynamic window, training pairs, with tests | ✅ |
+| M4 | Skip-gram with negative sampling: SGD step, gradient check, loss logging | ✅ frozen loss falls every epoch; online loss does not (Checks §3) |
+| M5 | Save/load (text format), nearest neighbours, CLI `train`, `neighbors` | ✅ gensim reads our files, same neighbours |
+| M6 | gensim baseline and `evaluate_vectors.py`; text8 runs, 3 seeds each; `experiments/word2vec-baseline/` | ✅ |
+| M7 | Twist: character n-grams; unseen-word experiment; `experiments/word2vec-ngrams/` | ✅ twist works on held-out words; costs on seen words |
+| M7b | Owner request: `train --save-model` and `vectors --model` for new words; integration tests in `tests/` | ✅ |
+| M8 | Write-up, crate README, ✅ in `ROADMAP.md` | ✅ |
 
 ## Rust concepts this project teaches
 

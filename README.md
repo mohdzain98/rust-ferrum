@@ -11,7 +11,7 @@ Full status: [ROADMAP.md](ROADMAP.md).
 | # | Project | Crate | Status | Plan |
 |---|---------|-------|--------|------|
 | 1 | BM25 with inverted index | [`bm25`](crates/bm25) | ✅ done | [plan](docs/projects/01-bm25.md) |
-| 2 | Word2Vec (skip-gram, negative sampling) | [`word2vec`](crates/word2vec) | 🚧 results in, write-up pending | [plan](docs/projects/02-word2vec.md) |
+| 2 | Word2Vec (skip-gram, negative sampling) | [`word2vec`](crates/word2vec) | ✅ done | [plan](docs/projects/02-word2vec.md) |
 | 3 | Hybrid search (BM25 + vectors) | `hybrid` | ⏳ planned | — |
 | 4 | Table-of-contents builder | `toc` | ⏳ planned | — |
 | 5 | Reranker | `rerank` | ⏳ planned | — |
@@ -78,7 +78,7 @@ Our BM25 against up to 15 library configurations in Rust, Python, Go and JavaScr
 - **Tantivy 0.27** (fixed k1 1.2): within 0.002 of the other Lucene libraries. Fieldnorm rounding explains its top-10 differences from bm25s. Its median query is about 6× ours-lucene's, including the doc-ID lookup from its doc store.
 - **Kept failures:** fast-bm25 fails on FiQA and ArguAna (empty documents); bm25-golang is a timeout on both (estimated 230 min and 9.4 h); Orama is marked unverified (0.012–0.17 nDCG@10).
 
-### Project 2, word2vec: results
+### Project 2, word2vec: outcome
 
 > **Skip-gram word2vec from scratch in Rust, matching gensim's quality on text8 and training 1.12× faster on one core. The twist, character n-grams for unseen words (fastText), works: held-out words get useful vectors, at a cost on seen words.**
 
