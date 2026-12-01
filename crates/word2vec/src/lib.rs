@@ -8,14 +8,20 @@
 //! - [`rng`]: our own seedable random number generator (SplitMix64).
 //! - [`negative`]: drawing negative words with probability ∝ count^0.75.
 //! - [`pairs`]: subsampling, the dynamic window and (center, context) pairs.
+//! - [`model`]: the two embedding matrices and one SGD step.
+//! - [`train`]: epochs, learning-rate decay and loss logging.
 //!
 //! The `word2vec` command-line tool in `src/main.rs` uses this library.
 
+pub mod model;
 pub mod negative;
 pub mod pairs;
 pub mod rng;
+pub mod train;
 pub mod vocab;
 
+pub use model::Model;
 pub use negative::NegativeTable;
 pub use rng::Rng;
+pub use train::{EpochStats, TrainError, TrainParams, train};
 pub use vocab::Vocab;

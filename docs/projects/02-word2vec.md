@@ -34,7 +34,9 @@ Stochastic gradient descent updates $v_w$, $u_c$ and every $u_{n_i}$ after each 
 | Learning rate | linear decay from 0.025 to 0.0001 over all words of all epochs |
 | Init | input vectors uniform in $[-0.5, 0.5) / \text{dim}$; output vectors zero |
 | Size | dim 100, 5 epochs |
-| Sigmoid | exact, clamped at ±6 like word2vec.c's table (a lookup table is an optional speed-up) |
+| Sigmoid | exact. A target with \|u·v\| ≥ 6 is **skipped**, as in gensim (`word2vec_inner.pyx`, `MAX_EXP`); word2vec.c clamps σ to 0 or 1 instead. Checked in gensim 4.4.0 source on 2026-12-01 |
+| Learning-rate updates | once per 10,000-word sentence, from the raw words already processed (gensim's word-based `_get_next_alpha`) |
+| Pair roles | ours: the center word's input vector predicts the context word, as in the paper. gensim's skip-gram loop uses the context word's input vector to predict the center. Over an epoch the same pairs occur both ways |
 
 **Randomness:** our own small generator, with a fixed seed. It's word2vec.c's linear congruential step `r = r * 25214903917 + 11`, or SplitMix64. No `rand` crate: writing it is part of "Learn: randomness". Our vectors will not equal gensim's bit for bit (different random streams and update order), so the check is on **quality and behaviour, not exact values**.
 
@@ -69,7 +71,11 @@ Stochastic gradient descent updates $v_w$, $u_c$ and every $u_{n_i}$ after each 
    - **one SGD step checked against a hand-computed gradient**;
    - save → load is identical.
 2. **Gradient check:** numeric (finite differences) against the analytic gradient on a tiny model.
-3. **Loss falls:** average loss per pair, logged per epoch and over time.
+3. **Loss falls:** two losses are logged per epoch.
+   - **Online loss:** each pair is scored just before its own update. On text8 (seed 1) it fell and then *rose* (2.171, 2.111, 2.119, 2.143, 2.192).
+   - **Frozen evaluation loss:** 100K fixed pairs with fixed negatives, scored without updates after each epoch. It fell every epoch (2.531, 2.443, 2.403, 2.362, 2.329). This is the loss to judge training by.
+   - **Why they differ (supported by the data, not proven):** the online loss stays below the frozen one, and the gap shrinks as the learning rate decays (0.36 → 0.14). A high learning rate lets the model adapt to the current article, which lowers the online loss without making the whole model better.
+   - The |f| ≥ 6 skips were ruled out as a cause: wrong-side skips are 0.001% of targets and 0.0004 of the loss.
 4. **Against gensim**, both trained with 3 seeds:
    - WordSim-353 and SimLex-999 Spearman ρ;
    - analogy accuracy;

@@ -1,11 +1,12 @@
 //! `word2vec` command-line tool. Subcommands grow with the milestones in
-//! `docs/projects/02-word2vec.md`; for now only `vocab`.
+//! `docs/projects/02-word2vec.md`: `vocab` and `train` so far.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use ferrum_ir_word2vec::Vocab;
+use ferrum_ir_word2vec::train::sentences;
+use ferrum_ir_word2vec::{TrainParams, Vocab, train};
 
 #[derive(Parser)]
 #[command(about = "Skip-gram word2vec with negative sampling")]
@@ -30,6 +31,30 @@ enum Command {
         /// How many of the most frequent words to print.
         #[arg(long, default_value_t = 10)]
         top: usize,
+    },
+    /// Train skip-gram vectors and print one line per epoch (saving comes in M5).
+    Train {
+        /// Corpus file: words separated by whitespace.
+        #[arg(long)]
+        corpus: PathBuf,
+        #[arg(long, default_value_t = 5)]
+        min_count: u64,
+        #[arg(long, default_value_t = 100)]
+        dim: usize,
+        #[arg(long, default_value_t = 5)]
+        window: usize,
+        /// Negative samples per pair.
+        #[arg(long, default_value_t = 5)]
+        negative: usize,
+        #[arg(long, default_value_t = 1e-3)]
+        sample: f64,
+        #[arg(long, default_value_t = 5)]
+        epochs: usize,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// Train on only the first N tokens (quick tests); 0 = all.
+        #[arg(long, default_value_t = 0)]
+        limit: usize,
     },
 }
 
@@ -75,6 +100,58 @@ fn run(cli: Cli) -> Result<(), String> {
                     keep[id as usize]
                 );
             }
+            Ok(())
+        }
+        Command::Train {
+            corpus,
+            min_count,
+            dim,
+            window,
+            negative,
+            sample,
+            epochs,
+            seed,
+            limit,
+        } => {
+            let text = std::fs::read_to_string(&corpus)
+                .map_err(|e| format!("reading {}: {e}", corpus.display()))?;
+            let mut tokens: Vec<&str> = text.split_whitespace().collect();
+            if limit > 0 {
+                tokens.truncate(limit);
+            }
+            let vocab = Vocab::build(tokens.iter().copied(), min_count);
+            let (sents, raw) = sentences(&tokens, &vocab);
+            let params = TrainParams {
+                dim,
+                window,
+                negative,
+                sample,
+                epochs,
+                seed,
+                ..TrainParams::default()
+            };
+            eprintln!(
+                "vocabulary {} words, {raw} raw tokens, {params:?}",
+                vocab.len()
+            );
+            let started = std::time::Instant::now();
+            train(&vocab, &sents, raw, &params, |s| {
+                println!(
+                    "epoch {} eval_loss {:.4} online_loss {:.4} (wrong-side skips {:.4}% of targets, {:.4} of the loss) pairs {} trained_words {} lr {:.5} seconds {:.1} words/s {:.0}",
+                    s.epoch,
+                    s.eval_loss.unwrap_or(f64::NAN),
+                    s.mean_loss,
+                    100.0 * s.wrong_skip_rate,
+                    s.wrong_skip_loss,
+                    s.pairs,
+                    s.trained_words,
+                    s.lr,
+                    s.seconds,
+                    raw as f64 / s.seconds
+                );
+            })
+            .map_err(|e| e.to_string())?;
+            println!("total seconds {:.1}", started.elapsed().as_secs_f64());
             Ok(())
         }
     }
