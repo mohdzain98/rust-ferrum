@@ -27,6 +27,7 @@
 //! both see the same pairs in both directions, so this should not change quality.
 
 use crate::rng::Rng;
+use crate::train::SkipGram;
 
 /// Targets with |u·v| at or beyond this are skipped (gensim's `MAX_EXP`).
 pub const MAX_EXP: f32 = 6.0;
@@ -105,6 +106,11 @@ impl Model {
         &self.output[start..start + self.dim]
     }
 
+    /// The whole output matrix, row-major (for saving a model).
+    pub fn output_matrix(&self) -> &[f32] {
+        &self.output
+    }
+
     /// The whole input matrix, row-major (for saving).
     pub fn input_matrix(&self) -> &[f32] {
         &self.input
@@ -181,6 +187,30 @@ impl Model {
     }
 }
 
+/// Plain word2vec as a [`SkipGram`]: each method forwards to the one above.
+impl SkipGram for Model {
+    fn dim(&self) -> usize {
+        self.dim
+    }
+
+    fn train_pair(
+        &mut self,
+        center: u32,
+        context: u32,
+        negatives: &[u32],
+        lr: f32,
+        scratch: &mut [f32],
+    ) -> StepLoss {
+        // `Model::train_pair(self, ..)` names the inherent method explicitly; plain
+        // `self.train_pair(..)` would be ambiguous with this trait method.
+        Model::train_pair(self, center, context, negatives, lr, scratch)
+    }
+
+    fn pair_loss(&self, center: u32, context: u32, negatives: &[u32]) -> f64 {
+        Model::pair_loss(self, center, context, negatives)
+    }
+}
+
 /// Dot product of two equal-length slices.
 ///
 /// Four independent sums let the compiler use SIMD instructions: with a single
@@ -219,7 +249,7 @@ pub fn sigmoid(x: f32) -> f32 {
 }
 
 /// ln(1 + e^x) without overflow: equals -ln σ(-x). Computed in f64 for the loss sum.
-fn softplus(x: f32) -> f64 {
+pub(crate) fn softplus(x: f32) -> f64 {
     let x = f64::from(x);
     x.max(0.0) + (-x.abs()).exp().ln_1p()
 }

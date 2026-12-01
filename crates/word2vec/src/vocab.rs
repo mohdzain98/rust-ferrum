@@ -71,6 +71,27 @@ impl Vocab {
         }
     }
 
+    /// Rebuild a vocabulary from (word, count) entries **in the given id order**
+    /// (used when loading a saved model). Returns `None` if a word repeats.
+    pub fn from_counts(entries: Vec<(String, u64)>) -> Option<Self> {
+        let mut ids = HashMap::with_capacity(entries.len());
+        for (i, (word, _)) in entries.iter().enumerate() {
+            // `insert` returns the previous value if the key was already present.
+            if ids.insert(word.clone(), u32::try_from(i).ok()?).is_some() {
+                return None;
+            }
+        }
+        // `unzip` splits a list of pairs into two lists, like `zip(*pairs)` in Python.
+        let (words, counts): (Vec<String>, Vec<u64>) = entries.into_iter().unzip();
+        let total = counts.iter().sum();
+        Some(Self {
+            words,
+            counts,
+            ids,
+            total,
+        })
+    }
+
     /// Number of words in the vocabulary.
     pub fn len(&self) -> usize {
         self.words.len()
@@ -155,6 +176,19 @@ mod tests {
         // Tie between cat and sat (2 each): alphabetical.
         assert_eq!(v.id("cat"), Some(1));
         assert_eq!(v.total(), 8);
+    }
+
+    #[test]
+    fn from_counts_keeps_order_and_rejects_repeats() {
+        let v = toy();
+        let entries = (0..v.len() as u32)
+            .map(|i| (v.word(i).to_owned(), v.count(i)))
+            .collect();
+        let back = Vocab::from_counts(entries).expect("no repeats");
+        assert_eq!(back.words(), v.words());
+        assert_eq!(back.total(), v.total());
+        assert_eq!(back.id("sat"), v.id("sat"));
+        assert!(Vocab::from_counts(vec![("a".into(), 1), ("a".into(), 2)]).is_none());
     }
 
     #[test]

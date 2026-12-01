@@ -215,5 +215,21 @@ Written by `python/prepare_word2vec.py` into `data/word2vec/` (git-ignored):
 
 - `system`, `version`, `corpus`, `min_count`, `threads` (1), `vocab_size`, `raw_words`;
 - `params`: `dim`, `window`, `negative`, `ns_exponent`, `sample`, `alpha`, `min_alpha`, `epochs`, `seed`, `eval_pairs`;
+- `subwords`: `{min_n, max_n, buckets}` for `--subwords` runs, else null; `extra_words`: how many words were saved after the vocabulary with vectors built from n-grams only (`--extra-words`). Those rows come after the vocabulary rows, so the first `vocab_size` rows are always trained words;
 - `read_seconds` (reading the corpus), `vocab_seconds` (counting, vocabulary, encoding) and `train_seconds` (all epochs, including evaluation-sample scoring);
 - `epochs`: one object per epoch with `epoch`, `trained_words`, `pairs`, `mean_loss` (online), `eval_loss` (frozen sample, or null), `wrong_skip_rate`, `wrong_skip_loss`, `lr` and `seconds`.
+
+**Model file** (`word2vec train --save-model <path>`): everything needed to keep using a trained model, including vectors for new unseen words from a subword model. Binary, little-endian, written and read only by Rust:
+
+| Field | Type |
+|---|---|
+| magic | 4 bytes `FW2V` |
+| format version | u32, `1` |
+| kind | u8: `0` plain word2vec, `1` subword |
+| dim, vocab size | u32, u32 |
+| min_n, max_n, buckets | u32 × 3, subword only |
+| vocabulary, in id order | per word: byte length u32, UTF-8 bytes, count u64 |
+| input matrix | f32 × (vocab + buckets) × dim, row-major (buckets = 0 for plain) |
+| output matrix | f32 × vocab × dim |
+
+A subword model with 2M buckets and dim 100 is about 830 MB. `word2vec vectors --model <path> [--words <file>] --out <vectors.txt>` writes word2vec text format: the vocabulary, then each listed word not in it (n-gram vector; skipped for plain models).

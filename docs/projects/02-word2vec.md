@@ -98,6 +98,17 @@ Stochastic gradient descent updates $v_w$, $u_c$ and every $u_{n_i}$ after each 
 
   If (b) is not clearly above a trivial fallback (unseen word = average vector), the twist fails. Also report whether the score on *seen* words drops.
 
+### M7 implementation decisions (2026-12-01)
+
+- **Averaging:** a word's input vector is (word row + n-gram rows) / (1 + n-grams), as in original fastText. gensim 4.4.0 divides the training sum by the number of n-grams only; on export it divides by n-grams + 1.
+- **The gradient** is added in full to every row, as in fastText and gensim.
+- **Hash:** FNV-1a on UTF-8 bytes, mod 2,000,000 buckets. text8 is ASCII, so gensim's signed-byte detail does not apply.
+- **Memory:** about 840 MB (2.07M input rows × 100 × f32).
+- **One training loop:** a `SkipGram` trait; plain word2vec results were checked to be unchanged after the refactor.
+- **Unseen words:** `--extra-words` saves n-gram-only vectors for every word of the similarity sets missing from the vocabulary, after the vocabulary rows. Analogy answers are restricted to vocabulary rows.
+- **The bar to clear:** plain systems are also scored with every unknown word set to the mean vector (`+mean` rows).
+- **Held-out pairs:** 67 WordSim-353 pairs and 228 SimLex-999 pairs contain a held-out word. ρ on 67 pairs is only accurate to about ±0.1, so 95% bootstrap intervals (1,000 resamples, seed 0) are reported.
+
 ## Milestones
 
 | | Milestone |

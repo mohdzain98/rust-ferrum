@@ -78,6 +78,34 @@ pub struct EpochStats {
     pub seconds: f64,
 }
 
+/// What the training loop needs from a model. Both [`Model`] (plain word2vec)
+/// and [`crate::subword::SubwordModel`] (the n-gram twist) implement it, so one
+/// loop trains either.
+///
+/// Python comparison: like an abstract base class or a `typing.Protocol` with
+/// these methods. In Rust, `train_model<M: SkipGram>` is compiled once per model
+/// type ("monomorphised"), so calling these methods costs no more than a direct call.
+pub trait SkipGram {
+    /// Vector length.
+    fn dim(&self) -> usize;
+    /// One SGD step; see [`Model::train_pair`].
+    fn train_pair(
+        &mut self,
+        center: u32,
+        context: u32,
+        negatives: &[u32],
+        lr: f32,
+        scratch: &mut [f32],
+    ) -> StepLoss;
+    /// Loss of one pair without updating (for the frozen evaluation sample).
+    fn pair_loss(&self, center: u32, context: u32, negatives: &[u32]) -> f64;
+    /// Length of the scratch buffer `train_pair` needs. A *default method*: types
+    /// get this body unless they write their own.
+    fn scratch_len(&self) -> usize {
+        self.dim()
+    }
+}
+
 /// XORed into the seed so the evaluation sample has its own random stream.
 const EVAL_SEED_MIX: u64 = 0x5EED_E7A1;
 
@@ -126,7 +154,7 @@ impl EvalSample {
         })
     }
 
-    fn mean_loss(&self, model: &Model) -> f64 {
+    fn mean_loss(&self, model: &impl SkipGram) -> f64 {
         let total: f64 = self
             .pairs
             .iter()
@@ -187,34 +215,53 @@ pub fn sentences(tokens: &[&str], vocab: &Vocab) -> (Vec<Vec<u32>>, u64) {
     (sentences, tokens.len() as u64)
 }
 
-/// Train a model. `sentences` come from [`sentences`]; `raw_words` is the total
-/// raw token count per epoch. `on_epoch` is called after every epoch (for logging).
-pub fn train(
-    vocab: &Vocab,
-    sentences: &[Vec<u32>],
-    raw_words: u64,
-    params: &TrainParams,
-    mut on_epoch: impl FnMut(&EpochStats),
-) -> Result<Model, TrainError> {
+fn check_params(params: &TrainParams) -> Result<(), TrainError> {
     if params.dim == 0 || params.window == 0 || params.epochs == 0 {
         return Err(TrainError::BadParam(
             "dim, window and epochs must be > 0".into(),
         ));
     }
+    Ok(())
+}
+
+/// Train plain word2vec. `sentences` come from [`sentences`]; `raw_words` is the
+/// total raw token count per epoch. `on_epoch` is called after every epoch.
+pub fn train(
+    vocab: &Vocab,
+    sentences: &[Vec<u32>],
+    raw_words: u64,
+    params: &TrainParams,
+    on_epoch: impl FnMut(&EpochStats),
+) -> Result<Model, TrainError> {
+    check_params(params)?;
+    let mut rng = Rng::new(params.seed);
+    let model = Model::new(vocab.len(), params.dim, &mut rng);
+    train_model(model, rng, vocab, sentences, raw_words, params, on_epoch)
+}
+
+/// Train any [`SkipGram`] model that has already been initialised. `rng` continues
+/// the random stream used to initialise it, so a seed gives one fixed run.
+pub fn train_model<M: SkipGram>(
+    mut model: M,
+    mut rng: Rng,
+    vocab: &Vocab,
+    sentences: &[Vec<u32>],
+    raw_words: u64,
+    params: &TrainParams,
+    mut on_epoch: impl FnMut(&EpochStats),
+) -> Result<M, TrainError> {
+    check_params(params)?;
     // `?` on an Option-turned-Result: return early with this error if `None`.
     let table = NegativeTable::new(vocab, params.ns_exponent).ok_or(TrainError::EmptyVocabulary)?;
     let keep = vocab.keep_probabilities(params.sample);
-
-    let mut rng = Rng::new(params.seed);
     let eval = EvalSample::draw(
         sentences,
         &table,
         params,
         &mut Rng::new(params.seed ^ EVAL_SEED_MIX),
     );
-    let mut model = Model::new(vocab.len(), params.dim, &mut rng);
     // Scratch buffers reused for every pair (no allocation in the hot loop).
-    let mut work = vec![0.0_f32; params.dim];
+    let mut work = vec![0.0_f32; model.scratch_len()];
     let mut negatives = vec![0_u32; params.negative];
 
     // Raw length of each sentence: every chunk is SENTENCE_LEN except maybe the last.
