@@ -12,6 +12,8 @@
 
 use std::time::Instant;
 
+use serde::Serialize;
+
 use crate::model::{Model, StepLoss};
 use crate::negative::NegativeTable;
 use crate::pairs::{SENTENCE_LEN, for_each_pair, subsample};
@@ -19,7 +21,7 @@ use crate::rng::Rng;
 use crate::vocab::Vocab;
 
 /// Training settings. `Default` gives gensim's skip-gram defaults.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TrainParams {
     pub dim: usize,
     pub window: usize,
@@ -53,7 +55,7 @@ impl Default for TrainParams {
 }
 
 /// What happened in one epoch, reported through the `on_epoch` callback.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EpochStats {
     /// 1-based epoch number.
     pub epoch: usize,

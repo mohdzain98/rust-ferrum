@@ -210,3 +210,10 @@ Written by `python/prepare_word2vec.py` into `data/word2vec/` (git-ignored):
 **Held-out words:** the words of WordSim-353 and SimLex-999 that occur at least 5 times in text8; 10% of them are drawn with Python `random.Random(seed=13)` from the sorted list.
 
 **Vector file** (written by Rust and by the gensim baseline): word2vec **text format**. The first line is `<vocab size> <dim>`; then one line per word, `word v1 … vdim`, separated by single spaces. Values are printed with enough digits to round-trip `f32`. Words appear in vocabulary order (count descending). gensim reads it with `KeyedVectors.load_word2vec_format(path, binary=False)`.
+
+**Training metadata** (`<vectors>.meta.json`, written by `word2vec train --out`):
+
+- `system`, `version`, `corpus`, `min_count`, `threads` (1), `vocab_size`, `raw_words`;
+- `params`: `dim`, `window`, `negative`, `ns_exponent`, `sample`, `alpha`, `min_alpha`, `epochs`, `seed`, `eval_pairs`;
+- `read_seconds` (reading the corpus), `vocab_seconds` (counting, vocabulary, encoding) and `train_seconds` (all epochs, including evaluation-sample scoring);
+- `epochs`: one object per epoch with `epoch`, `trained_words`, `pairs`, `mean_loss` (online), `eval_loss` (frozen sample, or null), `wrong_skip_rate`, `wrong_skip_loss`, `lr` and `seconds`.

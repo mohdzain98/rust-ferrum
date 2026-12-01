@@ -10,9 +10,11 @@
 //! - [`pairs`]: subsampling, the dynamic window and (center, context) pairs.
 //! - [`model`]: the two embedding matrices and one SGD step.
 //! - [`train`]: epochs, learning-rate decay and loss logging.
+//! - [`embeddings`]: trained vectors: save/load, nearest neighbours, analogies.
 //!
 //! The `word2vec` command-line tool in `src/main.rs` uses this library.
 
+pub mod embeddings;
 pub mod model;
 pub mod negative;
 pub mod pairs;
@@ -20,6 +22,7 @@ pub mod rng;
 pub mod train;
 pub mod vocab;
 
+pub use embeddings::{Embeddings, LoadError, Neighbor};
 pub use model::Model;
 pub use negative::NegativeTable;
 pub use rng::Rng;
