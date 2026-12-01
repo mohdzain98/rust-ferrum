@@ -5,9 +5,17 @@
 //! `docs/projects/02-word2vec.md`.
 //!
 //! - [`vocab`]: word ids, counts and subsampling probabilities.
+//! - [`rng`]: our own seedable random number generator (SplitMix64).
+//! - [`negative`]: drawing negative words with probability ∝ count^0.75.
+//! - [`pairs`]: subsampling, the dynamic window and (center, context) pairs.
 //!
 //! The `word2vec` command-line tool in `src/main.rs` uses this library.
 
+pub mod negative;
+pub mod pairs;
+pub mod rng;
 pub mod vocab;
 
+pub use negative::NegativeTable;
+pub use rng::Rng;
 pub use vocab::Vocab;
